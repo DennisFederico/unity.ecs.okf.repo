@@ -1,8 +1,11 @@
 ---
-description: Converting GameObject authoring scenes and prefabs into optimized unmanaged ECS entities using Baker<T>, TransformUsageFlags, and dependency tracking in Unity Entities 1.4+.
+description: Converting GameObject authoring scenes and prefabs into optimized unmanaged ECS entities using Baker<T>, TransformUsageFlags, and dependency tracking in Unity 6.6 / Entities 1.4+.
 generated:
   at: 2026-09-07T17:35:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-03T11:48:00Z
+    by: reviewer/claude
 sources:
   - id: unity-entities-baking-overview
     resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/baking-overview.html
@@ -13,6 +16,9 @@ sources:
   - id: unity-entities-bakers
     resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/baking-bakers.html
     title: Unity Entities 1.4 - Bakers
+  - id: unity-physics-built-in
+    resource: https://docs.unity3d.com/Packages/com.unity.physics@1.4/manual/built-in-components.html
+    title: Unity Physics - Authoring Using Built-In Physics Components
 status: stable
 tags:
   - dots
@@ -241,6 +247,8 @@ class Baker : Baker<AudioAuthoring>
   * *Prefer*: `CreateAdditionalEntity(TransformUsageFlags)` when a single authoring GameObject represents compound entities.
 * **Dependency Hygiene**:
   * *Prefer*: Calling `DependsOn()` whenever reading external `ScriptableObject` assets or asset arrays to guarantee proper cache invalidation.
+* **Third-Party Prefab & Collider Hygiene**:
+  * *Prefer*: Auditing vendor prefabs before baking — when `com.unity.physics` is present, each enabled built-in `Collider` on a SubScene hierarchy with no `Rigidbody` / `PhysicsBodyAuthoring` ancestor automatically bakes as an **unintended static body in the physics world** (`PhysicsCollider` + `PhysicsWorldIndex`), joining broadphase even in games using custom collision, whereas disabled colliders (`enabled = false`) are skipped (*Verified on `com.unity.physics 6.6.0`*).[^unity-physics-built-in] Strip or disable raw vendor `MeshCollider`s; when using `com.unity.physics`, place intentional colliders on the identity-scale authoring root (see [Third-Party Asset Intake for DOTS](./third-party-asset-intake.md)).
 * **Safety Rules**:
   * *Avoid*: Defaulting to `TransformUsageFlags.Dynamic` on static objects (wastes memory and CPU hierarchy cycles).
   * *Avoid*: Calling factory methods on `UnityObjectRef<T>` (use implicit conversion).
@@ -249,14 +257,16 @@ class Baker : Baker<AudioAuthoring>
 
 ## 8. Cross-References
 
-- ECS Architecture: [ECS Fundamentals vs OOP](ecs-fundamentals.md)
-- Component Declarations: [DOTS Component Declarations](ecs-components.md)
-- Singletons: [Singleton Components](singletons.md)
-- Dynamic Buffers: [Dynamic Buffers](dynamic-buffers.md)
-- Entity Spawning: [Entity Spawning & Prefabs](entity-spawning.md)
-- Subscenes & Architecture: [DOTS/ECS Scene Architecture & Subscenes](ecs-scene-architecture.md)
-- Agentic Assembly: [Agentic DOTS/ECS Scene Assembly](agentic-scene-assembly.md)
+- ECS Architecture: [ECS Fundamentals vs OOP](./ecs-fundamentals.md)
+- Component Declarations: [DOTS Component Declarations](./ecs-components.md)
+- Singletons: [Singleton Components](./singletons.md)
+- Dynamic Buffers: [Dynamic Buffers](./dynamic-buffers.md)
+- Entity Spawning: [Entity Spawning & Prefabs](./entity-spawning.md)
+- Subscenes & Architecture: [DOTS/ECS Scene Architecture & Subscenes](./ecs-scene-architecture.md)
+- Agentic ECS Assembly: [Agentic ECS Scene Assembly](./agentic-ecs-scene-assembly.md)
+- Third-Party Prefab Intake: [Third-Party Asset Intake for DOTS](./third-party-asset-intake.md)
 
 [^unity-entities-baking-overview]: Unity Entities 1.4 - Baking Overview
 [^unity-entities-transform-usage-flags]: Unity Entities 1.4 - Transform Usage Flags
 [^unity-entities-bakers]: Unity Entities 1.4 - Bakers
+[^unity-physics-built-in]: Unity Physics - Authoring Using Built-In Physics Components

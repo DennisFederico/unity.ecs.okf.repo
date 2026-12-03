@@ -11,7 +11,7 @@ The primary mission of this repository is to serve as an authoritative, ground-t
 ### Why this exists
 Standard LLM training datasets suffer from significant gaps and obsolescence regarding Unity DOTS:
 * Large language models frequently output obsolete DOTS APIs deprecated before Entities 1.0 (e.g., `IAspect` structs, `Entities.ForEach`, old conversion workflows, GameObject syncing anti-patterns).
-* Unity Entities 1.4+ and Unity 6 introduced significant changes: strictly unmanaged Burst-compiled `ISystem` structs, baker dependency tracking with `TransformUsageFlags`, `SystemAPI.Query`, unified `EntityCommandBuffer.ParallelWriter` patterns, and unmanaged memory alignment rules.
+* Unity 6.6 / Entities 1.4+ introduced significant changes: strictly unmanaged Burst-compiled `ISystem` structs, baker dependency tracking with `TransformUsageFlags`, `SystemAPI.Query`, unified `EntityCommandBuffer.ParallelWriter` patterns, and unmanaged memory alignment rules.
 
 Your role is to author, update, and audit knowledge cards to guarantee that any coding assistant querying this repository receives modern, idiomatic, Burst-optimized, zero-allocation ECS guidance.
 
@@ -21,11 +21,15 @@ Your role is to author, update, and audit knowledge cards to guarantee that any 
 
 **Never guess or hallucinate ECS APIs or behaviors.** When authoring or revising knowledge cards, use your available grounding MCP tools:
 
-1. **`context7` MCP (`resolve-library-id`, `query-docs`)**:
-   * Use to query official Unity documentation, package manuals (`com.unity.entities@1.4`), and API references.
+1. **`context7` MCP (`query-docs` directly — NEVER call `resolve-library-id`)**:
+   * Calling `resolve-library-id` risks pulling obsolete pre-1.0 Entities repositories. Always call `query-docs` directly using these verified canonical library IDs:
+     - **Entities Docs (Manual & API, 6.6 / 1.4+):** `/websites/unity3d_packages_com_unity_entities`
+     - **Netcode for Entities Docs:** `/websites/unity3d_packages_com_unity_netcode_6_6_manual`
+     - **Netcode for GameObjects Docs:** `/websites/unity3d_packages_com_unity_netcode_gameobjects_2_11`
+     - **Netcode for GameObjects GitHub Reference:** `/unity-technologies/com.unity.netcode.gameobjects`
    * Verify parameter signatures, lifecycle callbacks (`OnCreate`, `OnUpdate`, `OnDestroy`), and struct layouts before documenting them.
 2. **`ddg-websearch` MCP (`duckduckgo_web_search`)**:
-   * Use to search for the latest Unity 6 / Entities 1.4 release notes, migration discussions, verified community best practices, and official Unity forum guidance.
+   * Use to search for Unity 6.6 / Entities 1.4+ release notes, migration discussions, verified community best practices, and official Unity forum guidance when not covered in Context7 or installed `Library/PackageCache/com.unity.*/Documentation~/`.
 3. **Traceable Citations**:
    * Every factual claim, API behavior, or architectural constraint must be backed by a source entry in the card's frontmatter (`sources: [{ id, resource, title }]`) and linked via Markdown footnote `[^id]` at the point of the claim.
 
@@ -63,16 +67,16 @@ Ensure the command prints `No errors found.` If any broken links or schema viola
 
 ---
 
-## 4. Unity ECS 1.4+ Technical Standards
+## 4. Unity 6.6 / Entities 1.4+ Technical Standards
 
 When writing C# examples or architectural guidance in cards, follow these strict rules:
 
-| Do (Modern DOTS 1.4+) | Don't (Obsolete / Anti-Pattern) |
+| Do (Modern Unity 6.6 / Entities 1.4+) | Don't (Obsolete / Anti-Pattern) |
 | :--- | :--- |
 | Pure unmanaged `struct : ISystem` | Managed `class : SystemBase` (unless bridging to GameObjects/Audio) |
 | `SystemAPI.Query<RefRW<T>, RefRO<U>>()` | Obsolete `Entities.ForEach` or `IAspect` structs |
 | Separate `Baker<T>` in `Authoring/` and pure unmanaged `IComponentData` in `Runtime/` | Mixing `MonoBehaviour` and `IComponentData` in the same file |
-| `TransformUsageFlags.Dynamic` / `None` / `ManualWithParent` | Defaulting to full transforms without flags |
+| `TransformUsageFlags.Dynamic` / `Renderable` / `None` / `ManualOverride` | Defaulting to full transforms without flags |
 | `EntityCommandBuffer.ParallelWriter` with `sortKey` | Recording to a shared ECB without parallel writers |
 | Zero GC allocation in runtime systems (`[BurstCompile]`) | Allocating `class`, `string`, or managed collections inside systems |
 

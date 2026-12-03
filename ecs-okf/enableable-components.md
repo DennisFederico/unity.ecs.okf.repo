@@ -1,8 +1,11 @@
 ---
-description: High-frequency state toggling without structural changes using IEnableableComponent, EnabledRefRW, and query filters in Unity Entities 1.4+.
+description: High-frequency state toggling without structural changes using IEnableableComponent, EnabledRefRW, and query filters in Unity 6.6 / Entities 1.4+.
 generated:
   at: 2026-09-07T08:35:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-03T09:50:00Z
+    by: curator/antigravity
 sources:
   - id: unity-entities-enableable-intro
     resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-enableable-intro.html
@@ -88,7 +91,8 @@ When matching entities, ECS evaluates enableable components according to query c
 | Query Method | Behavior |
 | :--- | :--- |
 | **Default `SystemAPI.Query<T>()`** | Matches only entities where `T` is **present AND enabled**. |
-| **`.WithAll<T>()`** | Matches only entities where `T` is **present AND enabled**. |
+| **`EnabledRefRW<T>` / `EnabledRefRO<T>` in `Query<...>`** | Implicitly matches only entities where `T` is **present AND enabled** (no `.WithAll<T>()` needed; *Verified on com.unity.entities 6.6.0*). Chain `.WithDisabled<T>()` to match disabled-only entities instead. |
+| **`.WithAll<T>()`** | Matches only entities where `T` is **present AND enabled**. Do not duplicate `T` here if `T` or `EnabledRefRW<T>` is already in the `Query<...>` tuple (see [Common Compilation & Burst Errors](./common-compilation-errors.md)). |
 | **`.WithDisabled<T>()`** | Matches only entities where `T` is **present AND disabled**. |
 | **`.WithPresent<T>()`** | Matches entities having `T` regardless of enabled state. |
 | **`.WithOptions(EntityQueryOptions.IgnoreComponentEnabledState)`** | Ignores enable bits across the entire query. |
@@ -109,10 +113,15 @@ public partial struct StunRecoverySystem : ISystem
     [BurstCompile]
     public void OnUpdate(ref SystemState state)
     {
-        // Query entities that currently have StunnedTag enabled
+        // Query entities that currently have StunnedTag enabled.
+        // EnabledRefRW<StunnedTag> already restricts the query to enabled entities
+        // (do NOT chain a redundant .WithAll<StunnedTag>()).
         foreach (var (speed, stunnedEnabled) in 
-            SystemAPI.Query<RefRW<MovementSpeed>, EnabledRefRW<StunnedTag>>().WithAll<StunnedTag>())
+            SystemAPI.Query<RefRW<MovementSpeed>, EnabledRefRW<StunnedTag>>())
         {
+            // Optional zero-cost defensive guard
+            if (!stunnedEnabled.ValueRO) continue;
+
             // Recover from stun: disable StunnedTag in-place
             stunnedEnabled.ValueRW = false;
 
@@ -141,6 +150,26 @@ public partial struct StunApplySystem : ISystem
             stunnedEnabled.ValueRW = true;
         }
     }
+}
+```
+
+### Same-Frame Disable-in-Place Re-Match Trap (`WithDisabled<T>`)
+
+When System A recycles or deactivates an entity `X` in place (`active.ValueRW = false`) and emits an event (e.g., into a `DynamicBuffer<HitEvent>`) consumed by System B later in the **same frame**, `X` is immediately present-and-disabled. If System B queries `.WithDisabled<T>()` to allocate fresh pooled entities (such as spawning child fragments), **the query will also match `X` itself** (*Verified on com.unity.entities 6.6.0*).
+
+* **Fix:** Chain `.WithEntityAccess()` and explicitly skip the source entity (`if (candidate == evt.SourceEntity) continue;`):
+
+```csharp
+foreach (var (active, candidate) in
+    SystemAPI.Query<EnabledRefRW<ActiveTag>>()
+             .WithDisabled<ActiveTag>()
+             .WithEntityAccess())
+{
+    // Do not immediately re-activate the entity that was just disabled in this frame
+    if (candidate == hitEvent.SourceEntity) continue;
+
+    active.ValueRW = true;
+    break;
 }
 ```
 
@@ -179,8 +208,10 @@ state.EntityManager.SetComponentEnabled<StunnedTag>(stunQuery, false);
 
 - Component Taxonomy: [DOTS Component Declarations](ecs-components.md)
 - Systems Architecture: [High-Performance Systems with ISystem](ecs-systems.md)
-- Query Building: [Entity Queries & Filtering](entity-queries.md)
-- Authoring & Baking: [Baking & Authoring](baking.md)
+- Query Building: [Entity Queries & Filtering](./entity-queries.md)
+- Authoring & Baking: [Baking & Authoring](./baking.md)
+- Entity Pooling Composition: [Zero-Structural-Change Entity Pooling](./entity-pooling.md)
+- Compiler Diagnostics: [Common Compilation & Burst Errors](./common-compilation-errors.md)
 
 [^unity-entities-enableable-intro]: Unity Entities 1.4 - Enableable Components Introduction
 [^unity-entities-enableable-use]: Unity Entities 1.4 - Using Enableable Components

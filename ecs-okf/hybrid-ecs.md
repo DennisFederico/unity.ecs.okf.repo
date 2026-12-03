@@ -1,8 +1,11 @@
 ---
-description: Patterns for bridging pure unmanaged DOTS/ECS with managed GameObjects, Particle Systems, Audio, and UI using SystemBase, UnityObjectRef, and cleanup lifecycles in Unity Entities 1.4+.
+description: Patterns for bridging pure unmanaged DOTS/ECS with managed GameObjects, Particle Systems, Audio, and UI using SystemBase, UnityObjectRef, and cleanup lifecycles in Unity 6.6 / Entities 1.4+.
 generated:
   at: 2026-09-07T19:25:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-03T11:28:00Z
+    by: reviewer/claude
 sources:
   - id: unity-entities-systembase
     resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-systembase.html
@@ -13,6 +16,18 @@ sources:
   - id: unity-entities-cleanup-components
     resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-cleanup.html
     title: Unity Entities 1.4 - Cleanup Components
+  - id: unity-entities-dynamic-buffers
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-buffer-introducing.html
+    title: Unity Entities 1.4 - Dynamic Buffers
+  - id: unity-particlesystem-isalive
+    resource: https://docs.unity3d.com/6000.6/Documentation/ScriptReference/ParticleSystem.IsAlive.html
+    title: Unity 6.6 ScriptReference - ParticleSystem.IsAlive
+  - id: unity-particlesystem-stop
+    resource: https://docs.unity3d.com/6000.6/Documentation/ScriptReference/ParticleSystem.Stop.html
+    title: Unity 6.6 ScriptReference - ParticleSystem.Stop
+  - id: unity-particlesystem-stopaction
+    resource: https://docs.unity3d.com/6000.6/Documentation/ScriptReference/ParticleSystem.MainModule-stopAction.html
+    title: Unity 6.6 ScriptReference - ParticleSystem.MainModule.stopAction
 status: stable
 tags:
   - dots
@@ -178,7 +193,191 @@ public partial class CompanionCleanupSystem : SystemBase
 
 ---
 
-## 6. GameObject-First Access (`DefaultGameObjectInjectionWorld`)
+## 6. Pooled One-Shot Managed VFX Bursts (`ParticleSystem`)
+
+For transient bursts triggered by ECS simulation (such as projectile impacts or explosions), avoid spawning and destroying managed GameObjects every frame and keep `ParticleSystem` prefabs outside SubScenes (see [Third-Party Asset Intake for DOTS](./third-party-asset-intake.md)). Instead, attach a single-config singleton entity holding `VfxPoolConfig` and a `DynamicBuffer<ImpactVfxEvent>`[^unity-entities-dynamic-buffers], emit events from Burst `ISystem`s in `SimulationSystemGroup`, and drain them in the same frame inside a `PresentationSystemGroup` `SystemBase` bridge:
+
+```csharp
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+// Declared in Runtime/Components (baked onto one singleton entity):
+public struct VfxPoolConfig : IComponentData
+{
+    public UnityObjectRef<GameObject> ImpactVfxPrefab;
+}
+
+[InternalBufferCapacity(16)]
+public struct ImpactVfxEvent : IBufferElementData
+{
+    public float3 Position;
+}
+
+// Producer snippet inside a SimulationSystemGroup Burst ISystem (main thread):
+//   var impactEvents = SystemAPI.GetSingletonBuffer<ImpactVfxEvent>();
+//   impactEvents.Add(new ImpactVfxEvent { Position = hitPosition });
+// (In parallel jobs, record via ecb.AppendToBuffer(singletonEntity, ...) or a BufferLookup;
+//  always re-fetch the DynamicBuffer after any structural change.)
+
+[UpdateInGroup(typeof(PresentationSystemGroup))]
+public partial class ImpactVfxBridgeSystem : SystemBase
+{
+    private const int PoolSize = 16;
+
+    private GameObject[] _pool;
+    private ParticleSystem[][] _systems;
+    private bool[] _inUse;
+    private int _cursor;
+
+    protected override void OnCreate()
+    {
+        RequireForUpdate<VfxPoolConfig>();
+        RequireForUpdate<ImpactVfxEvent>();
+    }
+
+    protected override void OnUpdate()
+    {
+        VfxPoolConfig poolConfig = SystemAPI.GetSingleton<VfxPoolConfig>();
+        DynamicBuffer<ImpactVfxEvent> events = SystemAPI.GetSingletonBuffer<ImpactVfxEvent>();
+
+        GameObject prefab = (GameObject)poolConfig.ImpactVfxPrefab;
+        if (prefab != null)
+        {
+            EnsurePool(prefab);
+        }
+
+        for (int i = 0; i < events.Length; i++)
+        {
+            if (prefab != null)
+            {
+                FireBurst(events[i].Position);
+            }
+        }
+
+        // Always drain transient events every frame, even if prefab is unset or pool is full
+        events.Clear();
+
+        RecycleFinished();
+    }
+
+    // Lazily binds the first non-null prefab for the lifetime of this system
+    private void EnsurePool(GameObject prefab)
+    {
+        if (_pool != null) return;
+
+        _pool = new GameObject[PoolSize];
+        _systems = new ParticleSystem[PoolSize][];
+        _inUse = new bool[PoolSize];
+
+        for (int i = 0; i < PoolSize; i++)
+        {
+            // An active prefab with playOnAwake briefly starts before Stop/SetActive(false); harmless on init
+            GameObject go = UnityEngine.Object.Instantiate(prefab);
+            go.SetActive(false);
+
+            // Force non-looping and stopAction = None on every clone (never mutate the vendor prefab)
+            ParticleSystem[] allPs = go.GetComponentsInChildren<ParticleSystem>(true);
+            for (int p = 0; p < allPs.Length; p++)
+            {
+                allPs[p].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = allPs[p].main;
+                main.loop = false;
+                main.stopAction = ParticleSystemStopAction.None;
+            }
+
+            _pool[i] = go;
+            _systems[i] = allPs;
+        }
+    }
+
+    private void FireBurst(float3 position)
+    {
+        int slot = -1;
+        for (int n = 0; n < PoolSize; n++)
+        {
+            int idx = (_cursor + n) % PoolSize;
+            if (!_inUse[idx]) { slot = idx; break; }
+        }
+        if (slot < 0) return; // Pool exhausted: drop transient burst
+
+        _cursor = (slot + 1) % PoolSize;
+        GameObject go = _pool[slot];
+        ParticleSystem[] allPs = _systems[slot];
+
+        // StopEmittingAndClear clears active particles and trails before teleporting
+        for (int p = 0; p < allPs.Length; p++)
+        {
+            allPs[p].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        go.transform.position = new Vector3(position.x, position.y, position.z);
+        go.SetActive(true);
+
+        for (int p = 0; p < allPs.Length; p++)
+        {
+            allPs[p].Play(true);
+        }
+
+        _inUse[slot] = true;
+    }
+
+    private void RecycleFinished()
+    {
+        if (_inUse == null) return;
+
+        for (int i = 0; i < PoolSize; i++)
+        {
+            if (!_inUse[i]) continue;
+
+            bool anyAlive = false;
+            ParticleSystem[] allPs = _systems[i];
+            for (int p = 0; p < allPs.Length; p++)
+            {
+                if (allPs[p] != null && allPs[p].IsAlive(true))
+                {
+                    anyAlive = true;
+                    break;
+                }
+            }
+
+            if (!anyAlive)
+            {
+                _inUse[i] = false;
+                if (_pool[i] != null) _pool[i].SetActive(false);
+            }
+        }
+    }
+
+    protected override void OnDestroy()
+    {
+        if (_pool == null) return;
+        for (int i = 0; i < _pool.Length; i++)
+        {
+            if (_pool[i] == null) continue;
+            // Support EditMode test World disposal (Destroy throws outside Play Mode)
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(_pool[i]);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(_pool[i]);
+            }
+        }
+        _pool = null;
+        _systems = null;
+        _inUse = null;
+    }
+}
+```
+
+> [!NOTE]
+> **`ParticleSystem` Completion & Lifecycle API:** Check `ps.IsAlive(true)` (`withChildren: true`) to detect when a one-shot burst and its child emitters finish (note that `ParticleSystem` exposes a boolean property `isStopped`, **not** an `.IsStopped()` method).[^unity-particlesystem-isalive] Always pair `main.loop = false` with `main.stopAction = ParticleSystemStopAction.None` on pooled clones (a vendor prefab with `StopAction.Destroy` would destroy the clone and cause `MissingReferenceException` on reuse), and call `Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear)` before teleporting so `TrailModule` ribbons do not streak.[^unity-particlesystem-stop][^unity-particlesystem-stopaction]
+
+---
+
+## 7. GameObject-First Access (`DefaultGameObjectInjectionWorld`)
 
 When standard `MonoBehaviour` scripts (such as UI buttons, HUD controllers, or settings menus) need to read from or dispatch commands to the ECS world:
 
@@ -211,16 +410,17 @@ public class PlayerHealthUI : MonoBehaviour
 
 ---
 
-## 7. Best Practices & Guidelines
+## 8. Best Practices & Guidelines
 
 * **System Selection**:
   * *Prefer*: `ISystem` for pure simulation, math, movement, and physics.
-  * *Prefer*: `SystemBase` strictly for companion synchronizations, audio triggering, and UI bridging.
+  * *Prefer*: `SystemBase` strictly for companion synchronizations, audio triggering, pooled managed VFX bursts, and UI bridging.
 * **Type Conversion**:
   * *Prefer*: Implicit casting to store `UnityEngine.Object` in `UnityObjectRef<T>`.
   * *Prefer*: Explicit casting `(T)unityObjectRef` when accessing members on managed instances.
 * **Lifecycle Management**:
   * *Prefer*: `ICleanupComponentData` to destroy companion GameObjects when their parent entity is deleted.
+  * *Prefer*: Forcing `main.loop = false` and `main.stopAction = ParticleSystemStopAction.None` on instantiated VFX clones (never editing vendor prefabs), calling `Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear)` before teleporting, draining transient event buffers every frame, and guarding `Destroy` vs. `DestroyImmediate` in `OnDestroy()`.
 * **Job Safety in MonoBehaviours**:
   * *Prefer*: Calling `world.EntityManager.CompleteAllTrackedJobs()` before reading or writing ECS data from `MonoBehaviour` updates.
 * **Common Pitfalls**:
@@ -230,14 +430,19 @@ public class PlayerHealthUI : MonoBehaviour
 
 ---
 
-## 8. Cross-References
+## 9. Cross-References
 
-- Unmanaged Components: [DOTS Component Declarations](ecs-components.md)
-- Cleanup Lifecycle: [Cleanup Components](cleanup-components.md)
-- Systems Architecture: [High-Performance Systems with ISystem](ecs-systems.md)
-- Scene Setup: [DOTS/ECS Scene Architecture & Subscenes](ecs-scene-architecture.md)
-- UI Performance: [UI Toolkit & DOTS Integration](unity-ui-performance.md)
+- Unmanaged Components: [DOTS Component Declarations](./ecs-components.md)
+- Cleanup Lifecycle: [Cleanup Components](./cleanup-components.md)
+- Systems Architecture: [High-Performance Systems with ISystem](./ecs-systems.md)
+- Scene Setup: [DOTS/ECS Scene Architecture & Subscenes](./ecs-scene-architecture.md)
+- Third-Party Prefab & VFX Audits: [Third-Party Asset Intake for DOTS](./third-party-asset-intake.md)
+- UI Performance: [UI Toolkit & DOTS Integration](./unity-ui-performance.md)
 
 [^unity-entities-systembase]: Unity Entities 1.4 - SystemBase
 [^unity-entities-hybrid-components]: Unity Entities 1.4 - Companion GameObjects
 [^unity-entities-cleanup-components]: Unity Entities 1.4 - Cleanup Components
+[^unity-entities-dynamic-buffers]: Unity Entities 1.4 - Dynamic Buffers
+[^unity-particlesystem-isalive]: Unity 6.6 ScriptReference - ParticleSystem.IsAlive
+[^unity-particlesystem-stop]: Unity 6.6 ScriptReference - ParticleSystem.Stop
+[^unity-particlesystem-stopaction]: Unity 6.6 ScriptReference - ParticleSystem.MainModule.stopAction

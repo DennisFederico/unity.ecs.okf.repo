@@ -1,8 +1,11 @@
 ---
-description: Diagnostic catalog of canonical namespace imports, Roslyn source generator rules, Burst compiler restrictions, unmanaged struct boundaries, and compilation resolutions in Unity Entities 1.4+.
+description: Diagnostic catalog of canonical namespace imports, Roslyn source generator rules, Burst compiler restrictions, unmanaged struct boundaries, and compilation resolutions in Unity 6.6 / Entities 1.4+.
 generated:
   at: 2026-09-08T00:10:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-03T09:50:00Z
+    by: curator/antigravity
 sources:
   - id: unity-entities-source-generator
     resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/source-generator.html
@@ -60,6 +63,7 @@ The most frequent compile-time failure for AI developer agents is `CS0246: The t
 | **Source Generator Failure** | System struct not marked `partial` | Add `partial` keyword: `public partial struct MySystem : ISystem`. |
 | **Invalid Query Type / Not Implemented** | `SystemAPI.Query` assigned to a variable | Place `SystemAPI.Query` directly inline inside the `foreach` statement. |
 | **Generic Argument Limits Exceeded** | Duplicate component in `.WithAll` and `Query<...>` | Remove component from `.WithAll<T>()` if it is already in `Query<RefRO<T>>`. |
+| **CS0104 (Ambiguous Reference `PlayerInput`)** | User component named `PlayerInput` clashes with `UnityEngine.InputSystem.PlayerInput` | Name unmanaged input components `PlayerInputState` (or `ShipInputState`) instead of `PlayerInput` (see [Unity Input System in DOTS](./unity-input-system.md)). |
 | **CS0208 (Managed Type in Struct)** | Managed types (`string`, `class`, `GameObject`) in struct | Use `FixedString64Bytes`, `DynamicBuffer<T>`, or `UnityObjectRef<T>`. |
 | **Method Not Found (`FromObject`)** | Hallucinated factory methods on `UnityObjectRef<T>` | Use implicit assignment to store, explicit cast `(GameObject)objRef` to read. |
 | **Method Not Found (`AddComponentEnable`)**| Hallucinated enableable baking methods | Call `AddComponent<T>()` followed by `SetComponentEnabled<T>(entity, false)`. |
@@ -98,7 +102,7 @@ Unity's source generators intercept `SystemAPI` calls at compile time to generat
 
 ### Constraint C: Query Signature Redundancy
 * **Error**: Generic argument limits exceeded or duplicate type errors.
-* **Rule**: Do not add `.WithAll<T>()` if `T` is already in the `Query<...>` tuple. All components listed in `Query<RefRO<T>, RefRW<U>>` are implicitly required. Reserve `.WithAll<V>()` strictly for tag components not present in the tuple.
+* **Rule**: Do not add `.WithAll<T>()` if `T` is already in the `Query<...>` tuple — including `EnabledRefRW<T>` / `EnabledRefRO<T>`, which already restrict iteration to enabled components by default (see [Enableable Components](./enableable-components.md)). Reserve `.WithAll<V>()` strictly for tag components not present in the tuple.
 
 ---
 
@@ -199,6 +203,8 @@ The Burst compiler (`com.unity.burst`) translates .NET bytecode into highly opti
 - Component Rules: [DOTS Component Declarations](ecs-components.md)
 - Systems Lifecycle: [High-Performance Systems with ISystem](ecs-systems.md)
 - Query Building: [Entity Queries & Filtering](entity-queries.md)
+- Enableable Queries: [Enableable Components](enableable-components.md)
+- Input Bridge Naming: [Unity Input System in DOTS](unity-input-system.md)
 - Mathematics & Random: [Working with Random in ECS](random-in-ecs.md)
 - Companion Bridging: [Hybrid ECS & Companion GameObjects](hybrid-ecs.md)
 - Performance & SIMD: [Unity Platform & Burst Optimization](unity-platform-optimization.md)

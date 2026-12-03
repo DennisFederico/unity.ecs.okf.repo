@@ -1,9 +1,15 @@
 ---
-description: Defining, baking, querying, and updating resizable array components (IBufferElementData) and parallel job lookups in Unity Entities 1.4+.
+description: Defining, baking, querying, updating, and safely re-acquiring resizable array components (IBufferElementData) and parallel job lookups in Unity 6.6 / Entities 1.4+.
 generated:
   at: 2026-09-07T08:55:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-03T17:36:00Z
+    by: reviewer/claude
 sources:
+  - id: unity-entities-buffer-intro
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-buffer-introducing.html
+    title: Unity Entities 1.4 - Dynamic Buffer Components Introduction
   - id: unity-entities-buffer-create
     resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-buffer-create.html
     title: Unity Entities 1.4 - Create a Dynamic Buffer Component
@@ -219,7 +225,33 @@ ecb.AppendToBuffer(playerEntity, new InventoryItem { ItemId = 303, Quantity = 5 
 
 ---
 
-## 6. Best Practices & Memory Guidelines
+## 6. Buffer Invalidation Across Structural Changes
+
+> [!CAUTION]
+> **Re-Acquire `DynamicBuffer<T>` After Any Structural Change:** Structural changes (`EntityManager.CreateEntity`, `AddComponent`, `RemoveComponent`, `DestroyEntity`, `ecb.Playback()`, etc.) can move chunks or reallocate backing arrays, immediately invalidating **every** previously acquired `DynamicBuffer<T>` handle. Under `ENABLE_UNITY_COLLECTIONS_CHECKS` (enabled by default in the Editor and Development builds), reading or writing a stale handle throws a safety-check exception; in release builds without safety checks, it **silently reads or corrupts freed/reallocated memory**.[^unity-entities-buffer-intro]
+
+This commonly trips both main-thread `EntityManager` setup code and EditMode test Arrange steps (for example, calling `em.AddBuffer<T>(entityA)` and then `em.CreateEntity()` before populating `entityA`'s buffer):
+
+```csharp
+EntityManager em = state.EntityManager;
+DynamicBuffer<InventoryItem> inventory = em.GetBuffer<InventoryItem>(playerEntity);
+
+// Any structural change invalidates 'inventory' immediately
+Entity spawned = em.CreateEntity();
+
+// WRONG: throws safety-check exception because 'inventory' is stale
+// inventory.Add(new InventoryItem { ItemId = 1, Quantity = 1 });
+
+// CORRECT: re-acquire the buffer handle after structural changes (or finish all structural setup first)
+inventory = em.GetBuffer<InventoryItem>(playerEntity);
+inventory.Add(new InventoryItem { ItemId = 1, Quantity = 1 });
+```
+
+* **`AsNativeArray()` Alias Invalidation:** A `NativeArray<T>` returned by `buffer.AsNativeArray()` aliases the buffer's underlying memory and becomes invalid both after any structural change **and** after any reallocating buffer operation (`Add`, `Insert`, `Resize`, `TrimExcess`).
+
+---
+
+## 7. Best Practices & Memory Guidelines
 
 * **Capacity Sizing**:
   * *Prefer*: Tuning `[InternalBufferCapacity(N)]` to cover the common case (e.g., 4–8 elements). Elements remain contiguous in the 16KB chunk without external allocations.
@@ -231,13 +263,15 @@ ecb.AppendToBuffer(playerEntity, new InventoryItem { ItemId = 303, Quantity = 5 
 
 ---
 
-## 7. Cross-References
+## 8. Cross-References
 
-- Component Taxonomy: [DOTS Component Declarations](ecs-components.md)
-- Systems Lifecycle: [High-Performance Systems with ISystem](ecs-systems.md)
-- Parallel Scheduling: [Jobs & Native Collections](jobs-native-collections.md)
-- Structural Commands: [Entity Command Buffers](ecb-structural.md)
+- Component Taxonomy: [DOTS Component Declarations](./ecs-components.md)
+- Systems Lifecycle: [High-Performance Systems with ISystem](./ecs-systems.md)
+- Parallel Scheduling: [Jobs & Native Collections](./jobs-native-collections.md)
+- Structural Commands: [Entity Command Buffers](./ecb-structural.md)
+- Headless Test Setup: [ECS Unit & PlayMode Smoke Testing](./ecs-testing.md)
 
+[^unity-entities-buffer-intro]: Unity Entities 1.4 - Dynamic Buffer Components Introduction
 [^unity-entities-buffer-create]: Unity Entities 1.4 - Create a Dynamic Buffer Component
 [^unity-entities-buffer-jobs]: Unity Entities 1.4 - Dynamic Buffers in Jobs
 [^unity-entities-buffer-set-capacity]: Unity Entities 1.4 - Declare InternalBufferCapacity for a DynamicBuffer

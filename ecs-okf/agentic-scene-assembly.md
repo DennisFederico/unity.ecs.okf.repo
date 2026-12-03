@@ -1,171 +1,86 @@
 ---
-description: Automated DOTS/ECS scene assembly protocols, Unity CLI connection workflows, and subscene rigging sequences via official Unity CLI and com.unity.pipeline.
+description: Standard Unity 6 scene creation and hierarchy assembly protocol using official Unity CLI and com.unity.pipeline 1.0+ commands, with zero disposable Editor scripts and human visual handoff.
 generated:
   at: 2026-10-18T18:07:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-03T10:00:00Z
+    by: curator/antigravity
 sources:
-  - id: unity-entities-subscenes
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/scenes-subscenes.html
-    title: Unity Entities 1.4 - Subscenes
-  - id: unity-entities-workflow-intro
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/ecs-workflow-intro.html
-    title: Unity Entities 1.4 - ECS Workflow Introduction
+  - id: unity-pipeline-docs
+    resource: https://docs.unity3d.com/Packages/com.unity.pipeline@1.0/manual/index.html
+    title: Unity Pipeline 1.0 - Agent Control & Command Reference
 status: stable
 tags:
-  - dots
-  - ecs
-  - subscene
   - unity-cli
   - pipeline
   - scene-assembly
   - automation
-title: Agentic DOTS/ECS Scene Assembly
+  - playbook
+title: Agentic Scene Assembly
 type: Playbook
 ---
-# Agentic DOTS/ECS Scene Assembly
+# Agentic Scene Assembly
 
-When AI developer agents assemble DOTS/ECS scenes programmatically, they should interact with the Unity Editor using the official Unity CLI (`unity`) and the `com.unity.pipeline` Editor IPC package. Following deterministic scene assembly sequences, checking editor connection readiness, and separating structural hierarchy from human visual polish ensures robust automation without triggering blocking modal dialogs or compilation loops.
+When AI developer agents create or modify Unity 6 scenes programmatically, they drive the running Unity Editor through the official Unity CLI (`unity`) and `com.unity.pipeline` (`1.0+`) rather than writing throwaway Editor C# scripts.[^unity-pipeline-docs]
 
----
-
-## 1. Editor Discovery & Connection Protocol
-
-The official Unity CLI connects directly to running Unity Editor instances through standard IPC provided by `com.unity.pipeline`. All command operations are executed without high-overhead tool polling.
-
-### Agent Discovery Protocol:
-Before executing any scene or GameObject operations, the agent must establish connectivity:
-1. **Verify Editor Status**: Call `unity status --format json` to ensure an Editor is running and reports `"state": "ready"`.
-   * *Targeting Specific Workspaces*: When multiple Editors are active, supply `--project-path <path>` to target the correct project root.
-2. **Discover Registered Commands**: Call `unity command --format json` to inspect the list of available commands registered by `com.unity.pipeline` and project packages.
-3. **Auto-Tick & Background Execution**: Ensure the Editor continues updating while the agent operates asynchronously:
-   ```bash
-   unity command set_autotick
-   unity command editor_set_run_in_background
-   ```
+> [!IMPORTANT]
+> **Building a DOTS / ECS Scene?** Standard Unity scenes alone do **not** bake `Baker<T>` authoring components into entities — any authoring GameObject placed in the root scene stays a regular GameObject invisible to ECS systems. Follow [Agentic ECS Scene Assembly](./agentic-ecs-scene-assembly.md) in addition to this playbook for SubScene creation, linking, placement checks, and Play Mode baking verification.
 
 ---
 
-## 2. Core Rule: Zero Disposable Editor Scripts
+## 1. Anti-Drift Boundary (`unity-pipeline` Skill Delegation)
 
-AI developer agents must **not** write temporary or disposable C# scripts (such as `[MenuItem]` or `EditorSceneManager` utilities) in project asset folders to construct or configure scenes.
-
-* **Risk of Disposable Scripts**: Induces compilation passes, risks compilation errors that lock the editor in Safe Mode, and can trigger blocking modal dialogs or scene dirtying loops.
-* **The Agentic Alternative**: Use registered CLI commands (`unity command <name>`) or execute one-shot C# expressions directly via `unity command eval '<C#>'`. This drives scene hierarchy modifications deterministically via editor IPC without introducing temporary source files into `Assets/`.
+This card documents the **scene assembly workflow and guardrails**. Exact CLI flags, exit-code handling (`2` bad args vs. `6` execution/connection error), `--project-path` targeting, and command discovery (`unity command --format json`) are owned by the official `unity-pipeline` skill and package docs — always consult `unity-pipeline` (and pass `--project-path <repo>` on every call) instead of guessing command flags.[^unity-pipeline-docs]
 
 ---
 
-## 3. Canonical Subscene Assembly Sequence
+## 2. Core Rule: Zero Disposable Editor Scripts in `Assets/`
 
-To assemble a functional DOTS/ECS scene with a linked SubScene via the Unity CLI, execute the following deterministic sequence:
+AI developer agents must **never** create temporary `[MenuItem]` or `EditorSceneManager` C# files inside `Assets/` to build scenes or prefabs.
 
-### Step 1: Create the Entity SubScene Asset
-Create the unmanaged entity subscene first so its asset path is ready for linking:
-1. **Create New Empty Scene**:
-   * Execute:
-     ```bash
-     unity command eval 'UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene);'
-     ```
-   * *SubScene Hygiene Note*: Using `NewSceneSetup.EmptyScene` prevents Unity's default template from creating a Main Camera and Directional Light, guaranteeing zero duplicate lighting or camera conflicts.
-2. **Populate Entity Authoring Hierarchy**:
-   * Instantiate visual prefabs, create authoring GameObjects, and attach Authoring `MonoBehaviour` and `Baker<T>` components:
-     ```bash
-     # Example: Instantiate visual prefab into active SubScene
-     unity command eval 'var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/Prefabs/Asteroid.prefab"); UnityEditor.PrefabUtility.InstantiatePrefab(prefab);'
-     ```
-   * Wire serialized authoring references and configuration parameters.
-3. **Save SubScene Asset**:
-   * Execute:
-     ```bash
-     unity command eval 'UnityEditor.SceneManagement.EditorSceneManager.SaveScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene(), "Assets/Scenes/<SceneName>_entities.unity");'
-     ```
-
-### Step 2: Create the Main Scene Asset
-Create the root managed scene containing engine environment, lighting, camera, and managed/UI bridges:
-1. **Create New Default Scene**:
-   * Execute:
-     ```bash
-     unity command eval 'UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.DefaultGameObjects);'
-     ```
-2. **Configure Main Camera & Lighting**:
-   * Adjust camera and light transforms for the scene perspective.
-   * Ensure URP Camera Data (`UniversalAdditionalCameraData`) is present for Universal Render Pipeline projects.
-3. **Construct UI & Managed Companions**:
-   * Create Canvas (`Canvas`, `CanvasScaler`, `GraphicRaycaster`).
-   * Create TextMeshPro HUD elements and attach managed bridge companions (`SystemBase` observers).
-
-### Step 3: Link and Open the SubScene Anchor
-Attach the `Unity.Scenes.SubScene` component and open it in the hierarchy:
-1. **Create Anchor GameObject & Attach SubScene**:
-   * Execute:
-     ```bash
-     unity command eval 'var anchor = new UnityEngine.GameObject("Entities_SubScene"); var sub = anchor.AddComponent<Unity.Scenes.SubScene>(); sub.SceneAsset = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEditor.SceneAsset>("Assets/Scenes/<SceneName>_entities.unity");'
-     ```
-2. **Save the Main Scene**:
-   * Execute:
-     ```bash
-     unity command eval 'UnityEditor.SceneManagement.EditorSceneManager.SaveScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene(), "Assets/Scenes/<SceneName>.unity");'
-     ```
-3. **Open SubScene in Hierarchy**:
-   * In Unity 6 Entities, a SubScene is closed by default upon initial creation. To display contents in the Scene View and trigger live baking:
-     ```bash
-     unity command eval 'var sub = UnityEngine.Object.FindFirstObjectByType<Unity.Scenes.SubScene>(); Unity.Scenes.Editor.SubSceneUtility.EditScene(new Unity.Scenes.SubScene[] { sub });'
-     ```
-   *(Or click the "Open" button on the SubScene component in the Inspector).*
-4. **Save Updated Scene Hierarchy**:
-   * Execute:
-     ```bash
-     unity command eval 'UnityEditor.SceneManagement.EditorSceneManager.SaveScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene(), "Assets/Scenes/<SceneName>.unity");'
-     ```
+* **Why:** Writing scripts inside `Assets/` forces asset imports and domain reloads, risks leaving the Editor in Safe Mode on syntax errors, and pollutes project assemblies.
+* **Preferred hierarchy:**
+  1. **Native Pipeline commands first** (`scene`, `gameobject`, `component`, `prefab`, `asset` groups) — undoable, validated, zero compile cost.
+  2. **Bulk construction (`script run --file`)** — place helper `.cs` files **outside `Assets/`** (e.g., `AgentScripts/Build.cs`) and invoke a static entry point with `unity command script run --file ... --entry ...`.
+  3. **Targeted scripting (`script eval --file`)** — for short editor API calls not yet exposed natively. Keep anything beyond one line in a file outside `Assets/`:
+     - Never pass both `--code` and `--file` together (fails with `INVALID_COMMAND_ARGS`).
+     - In Roslyn script mode, prefer explicit `.Dispose()` over C# 8 `using var` declarations when handling `NativeArray` / `EntityQuery` handles.
 
 ---
 
-## 4. Visuals & Rendering Handoff Protocol
+## 3. Standard Scene Assembly Workflow (`com.unity.pipeline 1.0+`)
 
-Configuring Universal Render Pipeline (URP) Global Volumes, Post-Processing profiles (Bloom, Tonemapping, Color Adjustments), Skyboxes, and complex lighting rigs programmatically via CLI eval or reflection scripts is fragile and prone to unrecoverable asset corruption.
+1. **Preflight Connectivity:** Verify the Editor is `"state": "ready"` (`unity status --format json`) and keep the unfocused Editor ticking (`unity command editor set_auto_tick --enabled true`).
+2. **Create the Scene:** Use native `unity command scene create` (`--template default` for Main Camera + Directional Light, or `--template empty` for a blank scene).
+3. **Populate Hierarchy & Wire Components:** Use native `gameobject create`, `prefab instantiate`, `component add`, `component set_properties`, and `gameobject set_transform`.
+4. **Save & Register in Build Settings:**
+   - Save open scenes via `unity command scene save` or `unity command editor save_all`.
+   - Register playable scenes in Build Settings via native **`unity command scene add_to_build`** (idempotent).
+   - **Verify persistence on disk:** After scene or Build Settings updates, confirm the `.unity` asset and `ProjectSettings/EditorBuildSettings.asset` updated on disk rather than relying solely on in-memory Editor state.
+5. **Run Tests & Play Mode Checks Safely:**
+   - **Open-Editor Test Lock Rule:** Running batch `unity test .` while an Editor holds the project lock exits with code `6`. When an Editor is open and `playMode == stopped`, run UTF suites through `unity command test run` (PlayMode requires `--async-tests` + polling `unity command test status`).
+   - **Play Mode & Visual Capture:** Enter Play Mode with `unity command editor.playmode start` (which automatically enables Run In Background for the session), confirm `console get` reports zero errors since your pre-run cursor, capture a Game View frame with `unity command capture game_view --output-path ...` when verifying layout/framing/VFX, and exit with `unity command editor.playmode stop`.
 
-### The Human Handoff Pattern:
-When scene hierarchy assembly is complete, the agent must document a **Visual Setup Checklist** for the user and halt automated modifications:
+---
+
+## 4. Visual Setup Handoff Protocol
+
+Configuring URP Global Volumes, Post-Processing profiles (Bloom, Tonemapping, Color Adjustments), Skyboxes, and complex artistic lighting rigs purely via script is fragile. After structural assembly and verification complete, hand off final visual polish via a concise checklist:
 
 ```markdown
 ### Visual Setup Handoff Checklist
-- [ ] **Global Volume**: Add a Global Volume to the Main Scene and assign the URP Post-Processing profile.
-- [ ] **Lighting**: Set up Directional Light intensity and environment reflection probes.
-- [ ] **Materials**: Assign target materials to the environment mesh renderers.
+- [ ] **Global Volume:** Add/tune a Global Volume in the Main Scene with URP Post-Processing (Bloom/Tonemapping).
+- [ ] **Lighting & Backdrop:** Tune Directional Light angle/intensity, Skybox, and ambient/reflection settings.
+- [ ] **Materials:** Verify final material shading in Game View.
 ```
 
 ---
 
-## 5. Best Practices & Guidelines
+## 5. Cross-References
 
-* **Editor Discovery**:
-  * *Prefer*: Running `unity status --format json` to ensure `"state": "ready"` before initiating scene tasks.
-  * *Avoid*: Sending commands without verifying editor connectivity and target workspace path.
-* **Tooling Discipline**:
-  * *Prefer*: Using registered CLI commands or one-shot `unity command eval` for scene hierarchy construction.
-  * *Avoid*: Writing throwaway `[MenuItem]` or `EditorSceneManager` C# scripts in `Assets/` to generate scenes.
-* **SubScene Hygiene**:
-  * *Prefer*: Using `NewSceneSetup.EmptyScene` when creating SubScenes so no default cameras or directional lights exist.
-  * *Avoid*: Placing managed cameras, audio listeners, directional lights, or UI canvases inside SubScenes.
-* **Baking & PlayMode Verification**:
-  * *Prefer*: Executing the official PlayMode verification loop:
-    ```bash
-    unity command editor_play
-    unity status --until-ready
-    # Inspect console output for baking errors
-    unity command editor_stop
-    ```
-* **Visual Polish**:
-  * *Prefer*: Delegating complex post-processing and lighting asset tweaks to the human user via a structured handoff checklist.
-  * *Avoid*: Attempting to configure URP Global Volumes or ScriptableObject asset profiles through raw script execution.
+- ECS SubScene Assembly: [Agentic ECS Scene Assembly](./agentic-ecs-scene-assembly.md)
+- ECS Scene Partitioning: [DOTS/ECS Scene Architecture & Subscenes](./ecs-scene-architecture.md)
+- Authoring & Baking: [Authoring & Baking](./baking.md)
 
----
-
-## 6. Cross-References
-
-- Scene Structure: [DOTS/ECS Scene Architecture & Subscenes](ecs-scene-architecture.md)
-- Authoring & Baking: [Authoring & Baking](baking.md)
-- Prefab Instantiation: [Entity Spawning & Prefabs](entity-spawning.md)
-- Managed Bridges: [Hybrid ECS & Managed Bridges](hybrid-ecs.md)
-
-[^unity-entities-subscenes]: Unity Entities 1.4 - Subscenes
-[^unity-entities-workflow-intro]: Unity Entities 1.4 - ECS Workflow Introduction
+[^unity-pipeline-docs]: Unity Pipeline 1.0 - Agent Control & Command Reference

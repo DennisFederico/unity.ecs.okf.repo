@@ -1,8 +1,11 @@
 ---
-description: High-performance entity spawning via baked prefabs, batch instantiation with NativeArray, code-defined EntityArchetypes, and query filtering in Unity Entities 1.4+.
+description: High-performance entity spawning via baked prefabs, batch instantiation with NativeArray, code-defined EntityArchetypes, and query filtering in Unity 6.6 / Entities 1.4+.
 generated:
   at: 2026-09-07T15:00:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-03T14:26:00Z
+    by: reviewer/claude
 sources:
   - id: unity-entities-prefab-instantiation
     resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/ecs-workflow-example-prefab-instantiation.html
@@ -208,6 +211,26 @@ EntityQuery prefabQuery = SystemAPI.QueryBuilder()
     .Build();
 ```
 
+> [!WARNING]
+> **`EntityManager.GetAllEntities()` Includes `Prefab` and `Disabled` Entities (and Forces a Sync Point):** Unlike `EntityQuery` (which excludes `Prefab` and `Disabled` by default), `EntityManager.GetAllEntities(Allocator.Temp)` (`GetAllEntitiesOptions.Default`) returns all normal entities matching `UniversalQuery` — including baked **`Prefab`** entities (and their `LinkedEntityGroup` children) plus **`Disabled`** entities, while excluding system and chunk meta entities unless `IncludeSystems` or `IncludeMeta` are passed (*Verified on `com.unity.entities 6.6.0`*). Iterating `GetAllEntities()` unguarded inflates entity/pool counts, and writing to a `Prefab` entity alters every future `Instantiate()` of it. Because `GetAllEntities()` is also a **main-thread sync point**, use it strictly for debug, test, or CLI probes — never per frame in gameplay.
+
+```csharp
+// Preferred: EntityQuery excludes Prefab/Disabled by default; IgnoreComponentEnabledState includes parked pool entries
+using EntityQuery allPooledQuery = em.CreateEntityQuery(
+    new EntityQueryBuilder(Allocator.Temp)
+        .WithAll<PoolItemData>()
+        .WithOptions(EntityQueryOptions.IgnoreComponentEnabledState));
+int pooledCount = allPooledQuery.CalculateEntityCount();
+
+// Counter-example fix when iterating GetAllEntities() in tests or probes:
+using NativeArray<Entity> allEntities = em.GetAllEntities(Allocator.Temp);
+foreach (Entity e in allEntities)
+{
+    if (em.HasComponent<Prefab>(e) || em.HasComponent<Disabled>(e)) continue;
+    // ...
+}
+```
+
 ---
 
 ## 6. Best Practices & Guidelines
@@ -230,11 +253,12 @@ EntityQuery prefabQuery = SystemAPI.QueryBuilder()
 
 ## 7. Cross-References
 
-- Memory Architecture: [ECS Fundamentals vs OOP](ecs-fundamentals.md)
-- Command Buffers: [Entity Command Buffers & Sync Points](ecb-structural.md)
-- Parallel Recording: [EntityCommandBuffer Best Practices](ecb-best-practices.md)
-- Authoring & Baking: [Authoring & Baking](baking.md)
-- Deterministic Seeding: [Working with Random in ECS](random-in-ecs.md)
+- Memory Architecture: [ECS Fundamentals vs OOP](./ecs-fundamentals.md)
+- Command Buffers: [Entity Command Buffers & Sync Points](./ecb-structural.md)
+- Parallel Recording: [EntityCommandBuffer Best Practices](./ecb-best-practices.md)
+- Authoring & Baking: [Authoring & Baking](./baking.md)
+- Deterministic Seeding: [Working with Random in ECS](./random-in-ecs.md)
+- Testing & Smoke Checks: [ECS Unit & PlayMode Smoke Testing](./ecs-testing.md)
 
 [^unity-entities-prefab-instantiation]: Unity Entities 1.4 - Prefab Instantiation Workflow
 [^unity-entities-create]: Unity Entities 1.4 - Creating Entities

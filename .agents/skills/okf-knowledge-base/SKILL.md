@@ -71,10 +71,12 @@ sources:
    - **Never** backtick links (`` `[text](./card.md)` `` is invalid).
    - **Never** use HTML `<a>` tags.
    - All links must resolve to valid `.md` files that exist in the bundle.
-4. **Code Quality**:
-   - Target **Unity Entities 1.4+** and **Unity 6+**.
+4. **Code Quality, Version Convention & Grounding**:
+   - Target **Unity 6.6 / Entities 1.4+** in card descriptions and code examples (cite official `@1.4` / `@6.6` manual URLs, and `com.unity.pipeline@1.0` for agentic CLI playbooks).
    - Emphasize unmanaged `ISystem`, `IComponentData`, `SystemAPI.Query`, and Burst compilation.
    - Clarify boundaries between managed authoring (`MonoBehaviour`, `Baker<T>`) and unmanaged runtime.
+   - **Repo-Agnostic Prose**: Never embed project-specific commit hashes, local paths, or repo names inside card text. For empirically verified runtime behavior not explicitly stated in official docs, use a concise inline note: `Verified on <package> <version>` (e.g., `Verified on com.unity.entities 6.6.0` or `Verified on com.unity.physics 6.6.0`).
+   - **Direct Grounding**: Verify Unity APIs via `context7:query-docs` directly using the canonical library IDs in `AGENTS.md` (NEVER call `resolve-library-id`) or installed `Library/PackageCache/com.unity.*/Documentation~/` pages.
 
 ---
 
@@ -130,6 +132,18 @@ sources:
      kiso-cli.exe check -s ecs-okf
      ```
    - Confirm output is `No errors found.`
+
+---
+
+### Workflow C: Deprecating or Renaming a Card
+
+1. **Create the Replacement Card** (if renaming): Author the new kebab-case card (`ecs-okf/<new-id>.md`) following Workflow A and register it in `ecs-okf/index.md`.
+2. **Deprecate the Old Card**:
+   - Keep `ecs-okf/<old-id>.md` as a short redirect stub (so existing external references resolve cleanly) with `status: deprecated` in its YAML frontmatter, or remove it only once all downstream references have been updated.
+   - Point readers directly to the replacement via a standard relative link (e.g., `Superseded by [New Card Title](./<new-id>.md).`).
+   - Update `ecs-okf/index.md` to point to the new card (and update any internal cross-links across `ecs-okf/*.md` that pointed to `<old-id>.md`).
+3. **Record in `log.md`**: Prepend a `### Deprecated / Renamed <Title>` bullet under `## YYYY-MM-DD`.
+4. **Validate Conformance**: Run `kiso-cli.exe check -s ecs-okf` and confirm `No errors found.` (zero `BROKEN_LINK` errors).
 
 ---
 

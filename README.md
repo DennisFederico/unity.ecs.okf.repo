@@ -1,4 +1,4 @@
-# Unity ECS Knowledge Repository (OKF v0.2)
+# Unity ECS Knowledge Repository (OKF v0.2) - v0.2.7
 
 An authoritative, machine-readable knowledge base of **modern Unity DOTS / Entities 1.4+ and Unity 6** architecture patterns, best practices, and troubleshooting guides, formatted according to the [Open Knowledge Format (OKF) v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format).
 

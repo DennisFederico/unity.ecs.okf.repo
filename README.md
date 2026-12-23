@@ -6,7 +6,7 @@ An authoritative, machine-readable knowledge base of **modern Unity DOTS (Unity 
 
 ## Purpose & Motivation
 
-Large Language Models (LLMs) used in AI coding assistants frequently struggle with Unity DOTS because their pre-training corpora contain code patterns that no longer compile (such as `IAspect` implementations, `Entities.ForEach`, old conversion workflows, and managed component misuse). 
+Large Language Models (LLMs) used in AI coding assistants frequently struggle with Unity DOTS because their pre-training corpora contain code patterns that no longer compile (such as `IAspect` implementations, `Entities.ForEach`, old conversion workflows, and managed component misuse).
 
 This repository bridges that gap by maintaining an up-to-date, grounded corpus of canonical ECS patterns that can be queried directly by AI assistants (Antigravity, GitHub Copilot, Cursor, Claude Code, etc.) during active development.
 

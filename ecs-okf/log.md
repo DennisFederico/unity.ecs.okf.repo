@@ -1,5 +1,116 @@
 # Changelog
 
+## 2026-12-23
+
+### Updated Cards After the Independent Unity 6.7 Review
+- `ecs-scene-architecture.md`, `unity-asset-streaming.md`, `common-compilation-errors.md`: added `SubSceneReference`, which replaces the managed `SubScene` component on scene and section entities, and the trap that `HasComponent<SubScene>` and `.WithAll<SubScene>()` still compile but no longer match.
+- `agentic-scene-assembly.md`, `agentic-ecs-scene-assembly.md`, `ecs-testing.md`: added Safe Mode to exit code `17`, and `safeMode.compileErrors`.
+- `entity-queries.md`, `common-compilation-errors.md`: added `TypeManager.GetWriteGroups` / `GetWriteGroupTypes`, the `SetComponentObject` and `EntityCommandBuffer` variants, and the exact code for `SubScene.HierarchyColor` (`CS0619`).
+- `ecb-best-practices.md`: corrected a spawn sample that left a zero quaternion in `LocalTransform.Rotation`.
+- `blob-assets-data-tables.md`: removed an unnecessary `[ReadOnly]`; named `Unity.Entities.Hash128` for custom hashes.
+- `unity-input-system.md`, `hybrid-ecs.md`: disposed per-frame queries, disabled the input wrapper before `Dispose`, and changed the companion loop to query `CompanionComponent<T>`.
+- `ecs-scene-architecture.md`, `unity-asset-streaming.md`: added `[BurstCompile]` and array disposal to the scene systems, and an EditMode-safe `Destroy`.
+- `ecs-fixed-step-and-commands.md`: made the order of the clear system explicit, and named the physics namespace and the order-buffer setup.
+
+### Created Blob Asset Data Tables Baked from ScriptableObjects
+- Added `ecs-okf/blob-assets-data-tables.md`: `ScriptableObject` table to blob asset (`DependsOn`, `BlobBuilder`, `AddBlobAsset`), `ref` access in Burst jobs (`EA0001`), custom-hash de-duplication, and blob lifetime.
+- Registered in `index.md`; linked from `baking.md`, `ecs-components.md`, `singletons.md`, `hybrid-ecs.md`, and `common-compilation-errors.md`.
+
+### Created Fixed Tick and Command-Driven Input
+- Added `ecs-okf/ecs-fixed-step-and-commands.md` (status `draft`): `FixedStepSimulationSystemGroup` behavior, a command component with accumulated presses, order buffers, and fixed-step ECB playback. The card states that the Netcode for Entities mapping is not yet confirmed.
+- Registered in `index.md`; linked from `ecs-systems.md`, `unity-input-system.md`, `unity-platform-optimization.md`, and `ecs-testing.md`.
+
+### Updated All Cards (Unity 6.7 LTS baseline)
+- Moved version wording and documentation links to Unity 6.7 LTS / Entities 6.7 and `com.unity.pipeline` 1.2; replaced links that no longer resolved. Version numbers that state history are unchanged.
+
+### Updated Querying Component Combinations (Aspects Migration)
+- Changed "deprecated" to removed in 6.5; added a replacement table for `IAspect`, `Entities.ForEach`, and `Job.WithCode`.
+
+### Updated EntityCommandBuffer Best Practices & Parallel Writing
+- Corrected section 3: `ecb.CreateEntity` / `Instantiate` return a valid entity at record time, not a placeholder.
+- Corrected the sort-key advice: `[ChunkIndexInQuery]` is the default; `[EntityIndexInQuery]` has a performance cost.
+- Added the single-playback rule and the removal of `PlaybackPolicy`.
+
+### Updated Entity Command Buffers & Sync Points
+- Replaced the non-existent `SetSharedComponentData` with `SetSharedComponent`; corrected the deferred-entity comment.
+
+### Updated Entity Spawning & Prefabs
+- Replaced the "deferred placeholders" text with record-time entity rules; rechecked `GetAllEntities` on 6.7.0.
+
+### Updated DOTS Component Declarations
+- Added section 5: managed component APIs that no longer compile, their diagnostics, and unmanaged replacements.
+- Corrected the claim that `UnityEngine` math types prevent auto-vectorization.
+
+### Updated Hybrid ECS & Companion GameObjects
+- Corrected the `UnityObjectRef<T>` conversion rules (implicit in both directions, `.Value`), and added its limits and the reason it is required.
+- Added `EntityManager.GetCompanion<T>` for baked companion components.
+
+### Updated Common Compilation & Burst Errors
+- Added a table of removed and obsolete APIs, and rows for `CS0619`, `CS0103`, `CS8377`, `SGJE0025`, `EA0017`, and `EA0001`.
+- Corrected `CS0208` to `CS8377`, the `SGFE001` entry, the claim that a redundant `WithAll` is an error, the namespaces of `Canvas`, `TextMeshProUGUI`, and `EntitySceneReference`, and the Burst string rules.
+- Added the `Unity.NetCode` to `Unity.Netcode` rename.
+
+### Updated Entity Queries & Filtering
+- Added section 3 for deprecated write groups and `GetRefRWOptional` / `GetRefROOptional`; corrected the redundant `WithAll` note and a missing `using`.
+
+### Updated DOTS/ECS Scene Architecture & Subscenes
+- Added scene instancing with `LoadParameters.ImportEntity` (replaces `PostLoadCommandBuffer`).
+- Corrected static flattening rules for `Renderable` and `WorldSpace`; added the `UNITY_EDITOR` guard for `SceneAsset`.
+
+### Updated Asset References & Streaming
+- Rewrote the scene loader: `LoadSceneAsync` cannot run inside a query `foreach`, and the component must be added, not set.
+- Rewrote the Addressables bridge: `AsyncOperationHandle<T>` cannot be a component field.
+- Added the `UNITY_EDITOR` guard, `WeakObjectReference<T>`, and the `PostLoadCommandBuffer` replacement.
+
+### Updated Authoring & Baking
+- Corrected the `TransformUsageFlags` table (`WorldSpace`, sizes, `NonUniformScale`, `ManualOverride`); moved `DependsOn` before the null check; noted that `AddComponentObject` does not compile.
+
+### Updated Unity Platform & Burst Optimization
+- Corrected `CompileSynchronously`, `FloatMode`, and determinism guidance; the Burst Inspector menu path; and the `IJobEntity.ScheduleParallel` batch-size claim.
+- Added Burst 2.0, AOT settings, and `Loop.ExpectVectorized`.
+
+### Updated High-Performance Systems with ISystem
+- Added `FixedStepSimulationSystemGroup`, the built-in Burst note, and the removal of `Entities.ForEach` / `Job.WithCode`.
+
+### Updated ECS Fundamentals vs OOP
+- Corrected chunk capacity: at most 128 entities.
+
+### Updated Dynamic Buffers
+- Corrected an in-place update that does not compile (`CS1654`), and a lookup job that read and wrote the same buffer type.
+
+### Updated Unity Input System in DOTS
+- Replaced the fixed-step advice (reset flags per frame) with accumulation until a tick consumes the press.
+
+### Updated Agentic Scene Assembly
+- Replaced the exit-code text with a table (`12`, `17`, `18` added); added `--wait`, `unity wait ready`, `editor save_project`, and the test-framework requirement.
+
+### Updated Agentic ECS Scene Assembly
+- Confirmed that Pipeline 1.2 has no SubScene command; made `<SceneName>_Entities.unity` the default name; added wait and exit-code handling.
+
+### Updated ECS Unit & PlayMode Smoke Testing
+- Added the different failure exit codes of `unity command test run` (`6`) and `unity test` (`8`), the test-framework requirement, and `--wait`.
+
+### Updated UI Performance & DOTS Data Streaming
+- Replaced the explicit-cast guidance with `UnityObjectRef<T>.Value`; clarified that uGUI components are not baked companions.
+
+### Updated Working with Random in ECS
+- Noted that `Unity.Mathematics` is a built-in module on 6.7; added `Random.CreateFromIndex`.
+
+### Updated Cleanup Components
+- Added the `UnityObjectRef<T>` source and shutdown handling in `OnDestroy`.
+
+### Updated Enableable Components
+- Rechecked the verified-behavior notes on `com.unity.entities 6.7.0`.
+
+### Updated Zero-Structural-Change Entity Pooling
+- Rechecked the physics scale assertion on `com.unity.physics 6.7.0`.
+
+### Updated Third-Party Asset Intake for DOTS
+- Rechecked the collider and mesh notes on `com.unity.physics 6.7.0`.
+
+### Updated Singleton Components and Jobs & Native Collections
+- Version baseline and cross-links only.
+
 ## 2026-12-03
 
 ### Updated Dynamic Buffers (Group 6 — Buffer Invalidation, peer-reviewed)
@@ -46,4 +157,3 @@
 - Relocated knowledge bundle to root `./ecs-okf` as a clean, standalone OKF v0.2 bundle.
 - Established baseline catalog of 24 canonical Unity ECS 1.4+ architecture, playbook, and troubleshooting cards.
 - Refined `.agents/skills/okf-knowledge-base/` for native file-based authoring and `kiso-cli` validation.
-

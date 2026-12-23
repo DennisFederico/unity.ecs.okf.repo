@@ -1,15 +1,18 @@
 ---
-description: Deterministic, Burst-compatible pseudo-random number generation using Unity.Mathematics.Random across singletons, per-entity components, and multithreaded jobs in Unity Entities 1.4+ and Unity 6.5+.
+description: Deterministic, Burst-compatible pseudo-random number generation using Unity.Mathematics.Random across singletons, per-entity components, and multithreaded jobs in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T12:35:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
 sources:
   - id: unity-mathematics-random
     resource: https://docs.unity3d.com/Packages/com.unity.mathematics@1.3/api/Unity.Mathematics.Random.html
     title: Unity Mathematics - Random Struct API
   - id: unity-entities-prefab-instantiation
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/ecs-workflow-example-prefab-instantiation.html
-    title: Unity Entities 1.4 - Prefab Instantiation & Random Spawner Example
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/ecs-workflow-example-prefab-instantiation.html
+    title: Unity Entities 6.7 - Prefab Instantiation & Random Spawner Example
 status: stable
 tags:
   - dots
@@ -26,7 +29,7 @@ type: Architecture Guide
 In DOTS, random number generation differs fundamentally from classic GameObjects. Traditional `UnityEngine.Random` is a managed static class that cannot be called from Burst-compiled code or worker threads. Instead, ECS relies on `Unity.Mathematics.Random`, an unmanaged value-type `struct` designed for high-performance, deterministic execution.[^unity-mathematics-random]
 
 > [!NOTE]
-> **Unity 6.5+ Native Availability**: In Unity Editor 6.5 and later, `Unity.Mathematics` is integrated natively into the core engine and is immediately available via `using Unity.Mathematics;` without requiring a separate package entry in `manifest.json`.
+> **Native Availability**: On Unity 6.7, `Unity.Mathematics` is a built-in engine module, available via `using Unity.Mathematics;`. The `com.unity.mathematics` package is empty and is not needed in `manifest.json`.
 
 ---
 
@@ -66,7 +69,7 @@ quaternion rot = random.NextQuaternionRotation(); // Random 3D rotation
 ```
 
 > [!IMPORTANT]
-> **Non-Zero Seed Precondition**: The constructor `new Random(uint seed)` requires a non-zero positive integer. Passing `0` results in invalid generator state. Use `math.max(1u, seed)` to protect against zero-seed inputs.
+> **Non-Zero Seed Precondition**: The constructor `new Random(uint seed)` requires a non-zero positive integer. Passing `0` results in invalid generator state. Use `math.max(1u, seed)` to protect against zero-seed inputs, or `Random.CreateFromIndex(index)` when the seed is an index that can start at `0`.
 
 ---
 
@@ -193,4 +196,4 @@ public partial struct JitterParallelJob : IJobEntity
 - Entity Spawning: [Entity Spawning & Prefabs](entity-spawning.md)
 
 [^unity-mathematics-random]: Unity Mathematics - Random Struct API
-[^unity-entities-prefab-instantiation]: Unity Entities 1.4 - Prefab Instantiation & Random Spawner Example
+[^unity-entities-prefab-instantiation]: Unity Entities 6.7 - Prefab Instantiation & Random Spawner Example

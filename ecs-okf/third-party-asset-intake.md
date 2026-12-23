@@ -1,30 +1,32 @@
 ---
-description: Playbook for adapting third-party Asset Store prefabs, meshes, colliders, materials, and ParticleSystem VFX into clean Unity 6.6 / Entities 1.4+ authoring prefabs without mutating vendor folders.
+description: Playbook for adapting third-party Asset Store prefabs, meshes, colliders, materials, and ParticleSystem VFX into clean Unity 6.7 LTS / Entities 6.7 authoring prefabs without mutating vendor folders.
 generated:
   at: 2026-12-03T11:00:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
   - at: 2026-12-03T11:18:00Z
     by: reviewer/claude
 sources:
   - id: unity-physics-built-in
-    resource: https://docs.unity3d.com/Packages/com.unity.physics@1.4/manual/built-in-components.html
+    resource: https://docs.unity3d.com/Packages/com.unity.physics@6.7/manual/built-in-components.html
     title: Unity Physics - Authoring Using Built-In Physics Components
   - id: unity-physics-compounds
-    resource: https://docs.unity3d.com/Packages/com.unity.physics@1.4/manual/concepts-compounds.html
+    resource: https://docs.unity3d.com/Packages/com.unity.physics@6.7/manual/concepts-compounds.html
     title: Unity Physics - Compound Colliders
   - id: unity-physics-custom-shapes
-    resource: https://docs.unity3d.com/Packages/com.unity.physics@1.4/manual/custom-shapes.html
+    resource: https://docs.unity3d.com/Packages/com.unity.physics@6.7/manual/custom-shapes.html
     title: Unity Physics - Custom Physics Shape Component
   - id: unity-entities-graphics-dots-instancing
-    resource: https://docs.unity3d.com/Packages/com.unity.entities.graphics@1.4/manual/dots-instancing-shader.html
+    resource: https://docs.unity3d.com/Packages/com.unity.entities.graphics@6.7/manual/dots-instancing-shader.html
     title: Entities Graphics - DOTS Instancing Shaders
   - id: unity-entities-graphics-known-issues
-    resource: https://docs.unity3d.com/Packages/com.unity.entities.graphics@1.4/manual/known-issues.html
+    resource: https://docs.unity3d.com/Packages/com.unity.entities.graphics@6.7/manual/known-issues.html
     title: Entities Graphics - Known Issues (Companion ParticleSystem)
   - id: unity-pipeline-prefabs
-    resource: https://docs.unity3d.com/Packages/com.unity.pipeline@1.0/manual/commands/prefabs.html
-    title: Unity Pipeline 1.0 - Prefab Commands
+    resource: https://docs.unity3d.com/Packages/com.unity.pipeline@1.2/manual/commands/prefabs.html
+    title: Unity Pipeline 1.2 - Prefab Commands
 status: stable
 tags:
   - dots
@@ -40,7 +42,7 @@ type: Playbook
 ---
 # Third-Party Asset Intake for DOTS
 
-Third-party Asset Store packs (vehicles, props, environments, and VFX) are typically authored for traditional GameObject workflows. Dropping vendor prefabs directly into an ECS SubScene often introduces rotated meshes, unintended `MeshCollider` baking, incompatible shaders, or infinitely looping Shuriken particle pools. This playbook defines the intake checklist for preparing vendor assets cleanly for Unity 6.6 / Entities 1.4+ without mutating vendor folders.
+Third-party Asset Store packs (vehicles, props, environments, and VFX) are typically authored for traditional GameObject workflows. Dropping vendor prefabs directly into an ECS SubScene often introduces rotated meshes, unintended `MeshCollider` baking, incompatible shaders, or infinitely looping Shuriken particle pools. This playbook defines the intake checklist for preparing vendor assets cleanly for Unity 6.7 LTS / Entities 6.7 without mutating vendor folders.
 
 ---
 
@@ -75,7 +77,7 @@ Third-party render prefabs routinely ship with raw, non-convex `MeshCollider` co
 ### Choose Strip vs. Strip-and-Replace
 * **Custom ECS Collision (Burst math, circle/AABB/grid checks — no physics engine):**
   * **Unpacked prefab:** Remove all vendor `Collider` components so the authoring prefab carries only visual and gameplay data.
-  * **Prefab Variant or nested vendor child:** Disable (`collider.enabled = false`) — or use a Removed Component override — on all inherited colliders. *Verified on `com.unity.physics 6.6.0`*: built-in collider baking checks `collider.enabled` and cleanly skips disabled colliders with zero baked `PhysicsCollider` blob.
+  * **Prefab Variant or nested vendor child:** Disable (`collider.enabled = false`) — or use a Removed Component override — on all inherited colliders. *Verified on `com.unity.physics 6.7.0`*: built-in collider baking checks `collider.enabled` and cleanly skips disabled colliders with zero baked `PhysicsCollider` blob.
 * **ECS Physics (`com.unity.physics`):**
   * Remove or disable (`enabled = false`) raw vendor `MeshCollider`s on the `Visual` child, and attach an intentional collider sized for gameplay.
   * **Two supported authoring paths:**
@@ -88,7 +90,7 @@ Third-party render prefabs routinely ship with raw, non-convex `MeshCollider` co
   * **Without a `Rigidbody`**, `GetPrimaryBody` attaches child colliders to the topmost ancestor marked `Static` / `StaticOptimizeEntity` (compounding onto a static root), or — on a non-static root — onto the **topmost enabled collider's own GameObject** (`Visual` child entity instead of your root gameplay entity).
   * Keep the gameplay collider on the **identity-scale authoring root** (`Scale = 1`) so collider dimensions map directly to gameplay units without baking a calibrated `Visual` child's scale into the collider geometry blob.
   * *Exception:* Intentional multi-shape `CompoundCollider` rigs where dedicated collider child GameObjects sit under a root `Rigidbody` / `PhysicsBodyAuthoring` (or static root).[^unity-physics-compounds]
-* **Mesh `Read/Write Enabled` Requirement (Non-SubScene Baking Only):** Edit-time SubScene / `AssetImportWorker` baking does **not** require `Read/Write Enabled` on the source `Mesh` (*Verified on `com.unity.physics 6.6.0`*). `Read/Write Enabled` on the Model Importer is required **only** when converting or constructing a `MeshCollider` **outside a SubScene** (e.g., runtime conversion, loose GameObject baking in test worlds, or runtime `Mesh.AcquireReadOnlyMeshData`).
+* **Mesh `Read/Write Enabled` Requirement (Non-SubScene Baking Only):** Edit-time SubScene / `AssetImportWorker` baking does **not** require `Read/Write Enabled` on the source `Mesh` (*Verified on `com.unity.physics 6.7.0`*). `Read/Write Enabled` on the Model Importer is required **only** when converting or constructing a `MeshCollider` **outside a SubScene** (e.g., runtime conversion, loose GameObject baking in test worlds, or runtime `Mesh.AcquireReadOnlyMeshData`).
 * **Shape Cost Rule:** Concave `Mesh` colliders are the most computationally expensive collision shape; reserve them for static or kinematic geometry and prefer primitive shapes or `ConvexHull` for dynamic moving entities.[^unity-physics-custom-shapes]
 
 ---
@@ -131,4 +133,4 @@ Third-party VFX prefabs frequently bundle multiple nested emitters (e.g., a loop
 [^unity-physics-custom-shapes]: Unity Physics - Custom Physics Shape Component
 [^unity-entities-graphics-dots-instancing]: Entities Graphics - DOTS Instancing Shaders
 [^unity-entities-graphics-known-issues]: Entities Graphics - Known Issues (Companion ParticleSystem)
-[^unity-pipeline-prefabs]: Unity Pipeline 1.0 - Prefab Commands
+[^unity-pipeline-prefabs]: Unity Pipeline 1.2 - Prefab Commands

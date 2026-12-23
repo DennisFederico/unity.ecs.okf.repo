@@ -1,27 +1,29 @@
 ---
-description: Playbook for headless EditMode ECS unit testing and deterministic PlayMode scene-boot smoke testing in Unity 6.6 / Entities 1.4+ using NUnit, isolated Worlds, manual ECB playback, and Unity CLI test execution.
+description: Playbook for headless EditMode ECS unit testing and deterministic PlayMode scene-boot smoke testing in Unity 6.7 LTS / Entities 6.7 using NUnit, isolated Worlds, manual ECB playback, and Unity CLI test execution.
 generated:
   at: 2026-12-03T12:10:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
   - at: 2026-12-03T12:55:00Z
     by: reviewer/claude
 sources:
   - id: unity-test-framework
-    resource: https://docs.unity3d.com/Packages/com.unity.test-framework@1.8/manual/index.html
+    resource: https://docs.unity3d.com/Packages/com.unity.test-framework@1.9/manual/index.html
     title: Unity Test Framework - Manual & Assembly Setup
   - id: unity-entities-worlds
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/concepts-worlds.html
-    title: Unity Entities 1.4 - Worlds Overview
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/concepts-worlds.html
+    title: Unity Entities 6.7 - Worlds Overview
   - id: unity-entities-time
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-time.html
-    title: Unity Entities 1.4 - System Time & TimeData
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-time.html
+    title: Unity Entities 6.7 - System Time & TimeData
   - id: unity-entities-prefabs
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/baking-prefabs.html
-    title: Unity Entities 1.4 - Baking Prefabs
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/baking-prefabs.html
+    title: Unity Entities 6.7 - Baking Prefabs
   - id: unity-pipeline-tests
-    resource: https://docs.unity3d.com/Packages/com.unity.pipeline@1.0/manual/commands/build-and-compilation.html
-    title: Unity Pipeline 1.0 - Compiling and Running Tests
+    resource: https://docs.unity3d.com/Packages/com.unity.pipeline@1.2/manual/commands/build-and-compilation.html
+    title: Unity Pipeline 1.2 - Compiling and Running Tests
 status: stable
 tags:
   - dots
@@ -40,7 +42,7 @@ type: Playbook
 Because Unity ECS simulation logic lives in unmanaged `IComponentData` structs and Burst-compiled `ISystem`s, most gameplay rules can be unit-tested in **EditMode in milliseconds** inside an isolated `World` without loading a scene or entering Play Mode. Pairing fast EditMode unit tests with a lightweight **PlayMode scene-boot smoke test** catches both logic regressions and SubScene baking / Build Settings failures.[^unity-test-framework][^unity-entities-worlds]
 
 > [!CAUTION]
-> **No `Unity.Entities.Testing` Public Namespace:** `Unity.Entities.Testing` does **not** exist anywhere in `com.unity.entities`. While `ECSTestsFixture` is a `public abstract class` inside the test-only `Unity.Entities.Tests` assembly, it is not a supported public API for game code — exposing it requires adding `com.unity.entities` to `"testables"` in `manifest.json`, which also pulls Unity's own internal Entities test suite into your Test Runner. Create a lightweight isolated `new World("...")` directly with NUnit (`NUnit.Framework`) instead.
+> **No `Unity.Entities.Testing` Public Namespace:** `Unity.Entities.Testing` does **not** exist anywhere in `com.unity.entities` (*Verified on `com.unity.entities 6.7.0`*). While `ECSTestsFixture` is a `public abstract class` inside the test-only `Unity.Entities.Tests` assembly, it is not a supported public API for game code — exposing it requires adding `com.unity.entities` to `"testables"` in `manifest.json`, which also pulls Unity's own internal Entities test suite into your Test Runner. Create a lightweight isolated `new World("...")` directly with NUnit (`NUnit.Framework`) instead.
 
 ---
 
@@ -204,10 +206,24 @@ namespace MyGame.Tests.PlayMode
 
 Follow the open-Editor vs. closed-Editor lock rule (see [Agentic Scene Assembly](./agentic-scene-assembly.md) and the `unity-pipeline` skill):[^unity-pipeline-tests]
 
-* **Editor Open (`playMode == stopped`):** Batch `unity test .` exits with code `6` while an Editor holds the project lock. Run tests through Pipeline instead:
-  * EditMode: `unity command test run` (`--mode editor --filter <Filter>`)
-  * PlayMode: `unity command test run` (`--mode playmode --async-tests --filter <Filter>`), then poll `unity command test status`.
+* **Package Requirement:** The project must contain `com.unity.test-framework` 1.1.33 or later. Without it, `test list`, `test run`, and `test cancel` fail, and `test status` reports `no_tests`.[^unity-pipeline-tests]
+* **Editor Open (`playMode == stopped`):** Do not start batch `unity test .` for the same project; the run cannot start and exits with code `6`. Run tests through Pipeline instead:
+  * EditMode: `unity command test run --mode editor --filter <Filter>`
+  * PlayMode: `unity command test run --mode playmode --async-tests --filter <Filter> --wait`. Entering Play Mode reloads the domain, so a synchronous PlayMode run is refused; `--wait` waits through the reload. Without `--wait`, poll `unity command test status`.
+  * Unsaved scenes stop the run with exit `2`. Save them first, or pass `--save`. Note that saving scenes this way also writes other unsaved assets.
 * **No Editor Open (CI / Batch):** Run `unity test . --mode EditMode` or `--mode PlayMode`.
+
+The two commands report failures with **different exit codes**:
+
+| Result | `unity command test run` (Editor open)[^unity-pipeline-tests] | `unity test` (batch) |
+| :--- | :--- | :--- |
+| All tests passed | `0` | `0` |
+| Some tests failed | `6` | `8` |
+| No verdict (compile error, crash) | `6`; `12` or `17` if the Editor does not answer, is busy, or is in Safe Mode | `6` |
+| No test matches the filter | `2` | See the report |
+| Timeout | `14` | `14` |
+
+*`unity test` codes verified on Unity CLI 1.4.0.* Exits `12` and `17` are not test results: the compile state is unknown until `unity status` answers. For an Editor in Safe Mode, `unity status --format json` lists the compile errors in `safeMode.compileErrors`.
 
 ---
 
@@ -219,10 +235,11 @@ Follow the open-Editor vs. closed-Editor lock rule (see [Agentic Scene Assembly]
 - `Prefab` Entity Filtering: [Entity Spawning & Prefabs](./entity-spawning.md)
 - Managed Bridge Cleanup in EditMode: [Hybrid ECS & Companion GameObjects](./hybrid-ecs.md)
 - Open-Editor CLI Test Execution: [Agentic Scene Assembly](./agentic-scene-assembly.md)
+- Fixed-Step Systems: [Fixed Tick and Command-Driven Input](./ecs-fixed-step-and-commands.md)
 - Play Mode Baking Checks: [Agentic ECS Scene Assembly](./agentic-ecs-scene-assembly.md)
 
 [^unity-test-framework]: Unity Test Framework - Manual & Assembly Setup
-[^unity-entities-worlds]: Unity Entities 1.4 - Worlds Overview
-[^unity-entities-time]: Unity Entities 1.4 - System Time & TimeData
-[^unity-entities-prefabs]: Unity Entities 1.4 - Baking Prefabs
-[^unity-pipeline-tests]: Unity Pipeline 1.0 - Compiling and Running Tests
+[^unity-entities-worlds]: Unity Entities 6.7 - Worlds Overview
+[^unity-entities-time]: Unity Entities 6.7 - System Time & TimeData
+[^unity-entities-prefabs]: Unity Entities 6.7 - Baking Prefabs
+[^unity-pipeline-tests]: Unity Pipeline 1.2 - Compiling and Running Tests

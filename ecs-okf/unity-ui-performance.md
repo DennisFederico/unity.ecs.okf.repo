@@ -1,21 +1,27 @@
 ---
-description: High-performance UI streaming from ECS to UI Toolkit and uGUI, companion overhead health bars via UnityObjectRef, zero-allocation dirty checking, and canvas rebuild mitigation in Unity 6 and Entities 1.4+.
+description: High-performance UI streaming from ECS to UI Toolkit and uGUI, companion overhead health bars via UnityObjectRef, zero-allocation dirty checking, and canvas rebuild mitigation in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T23:40:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
 sources:
   - id: unity-ui-performance
-    resource: https://docs.unity3d.com/6000.0/Documentation/Manual/UIE-performance-considerations.html
-    title: Unity 6 - Performance Considerations for Runtime UI
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/UIE-performance-consideration-runtime.html
+    title: Unity 6.7 Manual - Performance Considerations for Runtime UI
   - id: unity-ui-elements
-    resource: https://docs.unity3d.com/6000.0/Documentation/Manual/UIElements.html
-    title: Unity 6 - UI Toolkit Manual
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/UIElements.html
+    title: Unity 6.7 Manual - UI Toolkit
   - id: unity-entities-systembase
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-systembase.html
-    title: Unity Entities 1.4 - SystemBase
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-systembase.html
+    title: Unity Entities 6.7 - SystemBase
   - id: unity-hybrid-components
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/hybrid-components.html
-    title: Unity Entities 1.4 - Companion GameObjects
+    resource: https://docs.unity3d.com/Packages/com.unity.entities.graphics@6.7/manual/companion-components.html
+    title: Entities Graphics 6.7 - Companion Components
+  - id: unity-entities-object-refs
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/reference-unity-objects.html
+    title: Unity Entities 6.7 - Reference Unity Objects in Your Code
 status: stable
 tags:
   - dots
@@ -50,7 +56,7 @@ Production games divide UI into two distinct architectural patterns:
 ## 2. Scenario A: Central Game HUD
 
 ### Option 1: Modern UI Toolkit (`UIDocument` + `SystemBase`)
-In Unity 6, runtime UI Toolkit uses a `UIDocument` component on a scene GameObject.[^unity-ui-elements] A lightweight View `MonoBehaviour` binds the visual tree to the managed `SystemBase`:
+Runtime UI Toolkit uses a `UIDocument` component on a scene GameObject.[^unity-ui-elements] A lightweight View `MonoBehaviour` binds the visual tree to the managed `SystemBase`:
 
 #### 1. View Hook (`MonoBehaviour`)
 ```csharp
@@ -191,7 +197,7 @@ public partial class GameHUDCanvasSystem : SystemBase
 
 ## 3. Scenario B: Per-Entity Overhead Health Bars (`UnityObjectRef<Slider>`)
 
-For floating overhead health bars attached to hundreds of moving entities (e.g., enemies, minions, RTS units), use the **Companion Pattern** via `UnityObjectRef<T>`:[^unity-hybrid-components]
+For floating overhead health bars attached to hundreds of moving entities (e.g., enemies, minions, RTS units), use the **Companion Pattern** via `UnityObjectRef<T>`.[^unity-entities-object-refs] uGUI components are not in the set of companions that Entities Graphics bakes,[^unity-hybrid-components] so create the `Slider` at runtime and store the reference:
 
 ### 1. Component Definition
 ```csharp
@@ -219,8 +225,8 @@ public partial class EntityHealthBarSystem : SystemBase
         foreach (var (health, link) in 
             SystemAPI.Query<RefRO<Health>, RefRO<HealthBarLink>>())
         {
-            // Explicit cast from UnityObjectRef to UnityEngine.UI.Slider
-            Slider slider = (Slider)link.ValueRO.Slider;
+            // Resolve the reference (main thread only)
+            Slider slider = link.ValueRO.Slider.Value;
             if (slider != null)
             {
                 float targetRatio = health.ValueRO.Current / health.ValueRO.Max;
@@ -277,7 +283,7 @@ In uGUI, modifying *any* graphic element (Image, Text) marks the entire parent C
   * *Prefer*: `UnityObjectRef<Slider>` companion components for individual overhead health bars.
 * **Dirty Checking**:
   * *Prefer*: Caching previous values and only mutating UI element properties when data actually changes.
-* **UI Toolkit (Unity 6)**:
+* **UI Toolkit**:
   * *Prefer*: Registering the visual tree via a lightweight View `MonoBehaviour` in `OnEnable()`.
   * *Prefer*: Using `usageHints |= UsageHints.DynamicTransform` on moving visual elements.
 * **uGUI**:
@@ -296,7 +302,8 @@ In uGUI, modifying *any* graphic element (Image, Text) marks the entire parent C
 - User Input: [Unity Input System in DOTS](unity-input-system.md)
 - Asset Streaming: [Asset References & Streaming](unity-asset-streaming.md)
 
-[^unity-ui-performance]: Unity 6 - Performance Considerations for Runtime UI
-[^unity-ui-elements]: Unity 6 - UI Toolkit Manual
-[^unity-entities-systembase]: Unity Entities 1.4 - SystemBase
-[^unity-hybrid-components]: Unity Entities 1.4 - Companion GameObjects
+[^unity-ui-performance]: Unity 6.7 Manual - Performance Considerations for Runtime UI
+[^unity-ui-elements]: Unity 6.7 Manual - UI Toolkit
+[^unity-entities-systembase]: Unity Entities 6.7 - SystemBase
+[^unity-hybrid-components]: Entities Graphics 6.7 - Companion Components
+[^unity-entities-object-refs]: Unity Entities 6.7 - Reference Unity Objects in Your Code

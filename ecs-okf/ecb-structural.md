@@ -1,18 +1,21 @@
 ---
-description: Managing structural changes, understanding synchronization points (sync points), and delegating mutations to Entity Command Buffers (ECBs) in Unity Entities 1.4+.
+description: Managing structural changes, understanding synchronization points (sync points), and delegating mutations to Entity Command Buffers (ECBs) in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T14:35:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
 sources:
   - id: unity-entities-structural-changes
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/concepts-structural-changes.html
-    title: Unity Entities 1.4 - Structural Changes
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/concepts-structural-changes.html
+    title: Unity Entities 6.7 - Structural Changes
   - id: unity-entities-sync-points
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/performance-sync-points.html
-    title: Unity Entities 1.4 - Sync Points
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/performance-sync-points.html
+    title: Unity Entities 6.7 - Sync Points
   - id: unity-entities-ecb
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-entity-command-buffers.html
-    title: Unity Entities 1.4 - Entity Command Buffers
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-entity-command-buffers.html
+    title: Unity Entities 6.7 - Entity Command Buffers
 status: stable
 tags:
   - dots
@@ -36,7 +39,7 @@ A structural change occurs whenever an operation alters the archetype of an enti
 
 * **Entity Creation & Destruction**: `EntityManager.CreateEntity`, `EntityManager.DestroyEntity`, `EntityManager.Instantiate`.
 * **Component Mutation**: `EntityManager.AddComponent`, `EntityManager.RemoveComponent`.
-* **Shared Component Modification**: Changing a shared component value via `EntityManager.SetSharedComponentData`.
+* **Shared Component Modification**: Changing a shared component value via `EntityManager.SetSharedComponent` (`SetSharedComponentData` no longer exists).
 
 ### Memory Impact:
 When an entity's archetype changes:
@@ -87,7 +90,7 @@ Main Thread:    [System Logic: Record ECB] ────────────�
 ```
 
 ### SystemAPI Idiomatic Pattern (`ISystem`)
-In Unity Entities 1.4+, retrieve the ECB singleton from the appropriate system group:
+In Unity 6.7 LTS / Entities 6.7, retrieve the ECB singleton from the appropriate system group:
 
 ```csharp
 using Unity.Entities;
@@ -122,7 +125,7 @@ public partial struct EnemySpawnerSystem : ISystem
             {
                 spawner.ValueRW.Cooldown = spawner.ValueRO.Interval;
 
-                // Deferred instantiation and component initialization
+                // The returned Entity is valid now, but has no components until playback
                 Entity spawnedEntity = ecb.Instantiate(spawner.ValueRO.Prefab);
                 ecb.SetComponent(spawnedEntity, LocalTransform.FromPosition(transform.ValueRO.Position));
                 ecb.AddComponent(spawnedEntity, new ActiveTag());
@@ -197,6 +200,6 @@ When structural changes are unavoidable (e.g., destroying all entities of a type
 - Parallel Recording & Sort Keys: [EntityCommandBuffer Best Practices](ecb-best-practices.md)
 - Batch Instantiation: [Entity Spawning & Prefabs](entity-spawning.md)
 
-[^unity-entities-structural-changes]: Unity Entities 1.4 - Structural Changes
-[^unity-entities-sync-points]: Unity Entities 1.4 - Sync Points
-[^unity-entities-ecb]: Unity Entities 1.4 - Entity Command Buffers
+[^unity-entities-structural-changes]: Unity Entities 6.7 - Structural Changes
+[^unity-entities-sync-points]: Unity Entities 6.7 - Sync Points
+[^unity-entities-ecb]: Unity Entities 6.7 - Entity Command Buffers

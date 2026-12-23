@@ -1,33 +1,41 @@
 ---
-description: Patterns for bridging pure unmanaged DOTS/ECS with managed GameObjects, Particle Systems, Audio, and UI using SystemBase, UnityObjectRef, and cleanup lifecycles in Unity 6.6 / Entities 1.4+.
+description: Patterns for bridging pure unmanaged DOTS/ECS with managed GameObjects, Particle Systems, Audio, and UI using SystemBase, UnityObjectRef, and cleanup lifecycles in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T19:25:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
   - at: 2026-12-03T11:28:00Z
     by: reviewer/claude
 sources:
   - id: unity-entities-systembase
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-systembase.html
-    title: Unity Entities 1.4 - SystemBase
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-systembase.html
+    title: Unity Entities 6.7 - SystemBase
   - id: unity-entities-hybrid-components
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/hybrid-components.html
-    title: Unity Entities 1.4 - Companion GameObjects
+    resource: https://docs.unity3d.com/Packages/com.unity.entities.graphics@6.7/manual/companion-components.html
+    title: Entities Graphics 6.7 - Companion Components
   - id: unity-entities-cleanup-components
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-cleanup.html
-    title: Unity Entities 1.4 - Cleanup Components
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-cleanup.html
+    title: Unity Entities 6.7 - Cleanup Components
   - id: unity-entities-dynamic-buffers
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-buffer-introducing.html
-    title: Unity Entities 1.4 - Dynamic Buffers
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-buffer-introducing.html
+    title: Unity Entities 6.7 - Dynamic Buffers
   - id: unity-particlesystem-isalive
-    resource: https://docs.unity3d.com/6000.6/Documentation/ScriptReference/ParticleSystem.IsAlive.html
-    title: Unity 6.6 ScriptReference - ParticleSystem.IsAlive
+    resource: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/ParticleSystem.IsAlive.html
+    title: Unity 6.7 ScriptReference - ParticleSystem.IsAlive
   - id: unity-particlesystem-stop
-    resource: https://docs.unity3d.com/6000.6/Documentation/ScriptReference/ParticleSystem.Stop.html
-    title: Unity 6.6 ScriptReference - ParticleSystem.Stop
+    resource: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/ParticleSystem.Stop.html
+    title: Unity 6.7 ScriptReference - ParticleSystem.Stop
   - id: unity-particlesystem-stopaction
-    resource: https://docs.unity3d.com/6000.6/Documentation/ScriptReference/ParticleSystem.MainModule-stopAction.html
-    title: Unity 6.6 ScriptReference - ParticleSystem.MainModule.stopAction
+    resource: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/ParticleSystem.MainModule-stopAction.html
+    title: Unity 6.7 ScriptReference - ParticleSystem.MainModule.stopAction
+  - id: unity-entities-object-refs
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/reference-unity-objects.html
+    title: Unity Entities 6.7 - Reference Unity Objects in Your Code
+  - id: unity-entities-upgrade-guide
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/upgrade-guide.html
+    title: Unity Entities 6.7 - Upgrade Guide
 status: stable
 tags:
   - dots
@@ -57,7 +65,7 @@ While core gameplay simulation in DOTS belongs in unmanaged, Burst-compiled `ISy
 
 ## 2. Unmanaged Managed References (`UnityObjectRef<T>`)
 
-To allow an unmanaged `IComponentData` or `ICleanupComponentData` struct to hold a reference to a managed `UnityEngine.Object` (such as a `GameObject`, `AudioClip`, or `Transform`), Unity provides the `UnityObjectRef<T>` struct:
+To allow an unmanaged `IComponentData` or `ICleanupComponentData` struct to hold a reference to a managed `UnityEngine.Object` (such as a `GameObject`, `AudioClip`, or `Transform`), Unity provides the `UnityObjectRef<T>` struct.[^unity-entities-object-refs] On Unity 6.7 this is the only supported way to store such a reference: the managed-component APIs (`GetComponentObject`, `AddComponentObject`, `SystemAPI.ManagedAPI`) are compile errors (`CS0619`), and `class`-based `IComponentData` is deprecated.[^unity-entities-upgrade-guide]
 
 ```csharp
 using Unity.Entities;
@@ -76,22 +84,63 @@ public struct CompanionCleanup : ICleanupComponentData
 }
 ```
 
-### Conversion & Casting Rules:
-`UnityObjectRef<T>` relies strictly on C# cast operators. It does **not** contain factory methods:
-* **Managed to ECS (Implicit Cast)**:
+### Conversion Rules:
+`UnityObjectRef<T>` converts implicitly in both directions, and also has a `Value` property. It does **not** contain factory methods:
+* **Managed to ECS**:
   ```csharp
   // Implicitly converts GameObject to UnityObjectRef<GameObject>
   companionLink.Target = myGameObject;
   ```
-* **ECS to Managed (Explicit Cast)**:
+* **ECS to Managed**:
   ```csharp
-  // Explicitly cast back to access managed methods and properties
-  GameObject go = (GameObject)companionLink.Target;
+  // .Value and the cast do the same thing; .Value is easier to find in a search
+  GameObject go = companionLink.Target.Value;
   go.transform.position = worldPosition;
   ```
 
 > [!WARNING]
-> Do not attempt to invoke non-existent methods like `.FromObject()` or `UnityObjectRef.Instantiate()`. Always use implicit assignment to store, and explicit casting to retrieve.
+> Do not attempt to invoke non-existent methods like `.FromObject()` or `UnityObjectRef.Instantiate()`.
+
+### Limits:
+* **Main Thread Only**: Read `.Value` (or cast) on the main thread in code that is not Burst-compiled. Jobs can copy the struct, but cannot use the object.
+* **Not in Blob Assets**: `UnityObjectRef<T>` fields are not supported in blob data. Keep the reference on the component or buffer element next to the `BlobAssetReference<T>` (see [Blob Asset Data Tables](./blob-assets-data-tables.md)).[^unity-entities-object-refs]
+* **Session-Scoped Value**: The stored ID is valid only in the current Editor or Player session. Unity converts it when it saves components, buffer elements, and shared components in an entity scene; do not write it to your own save files.[^unity-entities-object-refs]
+
+### Reading Baked Companion Components (`GetCompanion<T>`)
+Entities Graphics bakes a fixed set of managed components (such as `Light`, `ReflectionProbe`, `AudioSource`, `ParticleSystem`, `VisualEffect`, `SpriteRenderer`, `DecalProjector`, and `Volume`) to a hidden companion GameObject.[^unity-entities-hybrid-components] To read them in a loop, query `CompanionComponent<T>`:
+
+```csharp
+using Unity.Entities;
+using UnityEngine;
+
+public struct FlickerLightTag : IComponentData { }
+
+[UpdateInGroup(typeof(PresentationSystemGroup))]
+public partial class LightFlickerSystem : SystemBase
+{
+    protected override void OnUpdate()
+    {
+        float intensity = 1f + 0.2f * Mathf.Sin((float)SystemAPI.Time.ElapsedTime * 12f);
+
+        foreach (var companion in
+            SystemAPI.Query<RefRO<CompanionComponent<Light>>>()
+                     .WithAll<FlickerLightTag>())
+        {
+            // Main thread only, not Burst-compiled
+            Light light = companion.ValueRO.CompanionRef.Value;
+            light.intensity = intensity;
+        }
+    }
+}
+```
+
+If you have only an `Entity`, use the `EntityManager.GetCompanion<T>` extension method. It replaces `GetComponentObject<T>`, and throws if the entity has no `CompanionComponent<T>`:
+
+```csharp
+Light light = EntityManager.GetCompanion<Light>(entity);
+```
+
+Components that are not in the supported set, such as `Animator` and your own `MonoBehaviour`s, are removed from the companion during baking.[^unity-entities-hybrid-components] For those, bake a prefab reference as `UnityObjectRef<GameObject>` and instantiate it at runtime (section 4).
 
 ---
 
@@ -128,8 +177,8 @@ public partial class CompanionSyncSystem : SystemBase
                      .WithNone<CompanionCleanup>()
                      .WithEntityAccess())
         {
-            // Explicitly cast to GameObject and instantiate
-            GameObject prefab = (GameObject)link.ValueRO.Target;
+            // Resolve the prefab reference and instantiate it
+            GameObject prefab = link.ValueRO.Target.Value;
             GameObject instance = UnityEngine.Object.Instantiate(prefab);
 
             // Attach cleanup component with the live instance reference
@@ -143,7 +192,7 @@ public partial class CompanionSyncSystem : SystemBase
         foreach (var (transform, cleanup) in 
             SystemAPI.Query<RefRO<LocalToWorld>, RefRO<CompanionCleanup>>())
         {
-            GameObject instance = (GameObject)cleanup.ValueRO.Instance;
+            GameObject instance = cleanup.ValueRO.Instance.Value;
             if (instance != null)
             {
                 instance.transform.SetPositionAndRotation(
@@ -178,7 +227,7 @@ public partial class CompanionCleanupSystem : SystemBase
                      .WithNone<CompanionLink>()
                      .WithEntityAccess())
         {
-            GameObject instance = (GameObject)cleanup.ValueRO.Instance;
+            GameObject instance = cleanup.ValueRO.Instance.Value;
             if (instance != null)
             {
                 UnityEngine.Object.Destroy(instance);
@@ -241,7 +290,7 @@ public partial class ImpactVfxBridgeSystem : SystemBase
         VfxPoolConfig poolConfig = SystemAPI.GetSingleton<VfxPoolConfig>();
         DynamicBuffer<ImpactVfxEvent> events = SystemAPI.GetSingletonBuffer<ImpactVfxEvent>();
 
-        GameObject prefab = (GameObject)poolConfig.ImpactVfxPrefab;
+        GameObject prefab = poolConfig.ImpactVfxPrefab.Value;
         if (prefab != null)
         {
             EnsurePool(prefab);
@@ -398,7 +447,7 @@ public class PlayerHealthUI : MonoBehaviour
         entityManager.CompleteAllTrackedJobs();
 
         // 2. Query singleton player health safely
-        EntityQuery query = entityManager.CreateEntityQuery(typeof(PlayerTag), typeof(Health));
+        using EntityQuery query = entityManager.CreateEntityQuery(typeof(PlayerTag), typeof(Health));
         if (query.HasSingleton<Health>())
         {
             Health health = query.GetSingleton<Health>();
@@ -417,7 +466,8 @@ public class PlayerHealthUI : MonoBehaviour
   * *Prefer*: `SystemBase` strictly for companion synchronizations, audio triggering, pooled managed VFX bursts, and UI bridging.
 * **Type Conversion**:
   * *Prefer*: Implicit casting to store `UnityEngine.Object` in `UnityObjectRef<T>`.
-  * *Prefer*: Explicit casting `(T)unityObjectRef` when accessing members on managed instances.
+  * *Prefer*: `unityObjectRef.Value` when accessing members on managed instances (main thread only).
+  * *Prefer*: `EntityManager.GetCompanion<T>(entity)` for managed components that Entities Graphics bakes as companions.
 * **Lifecycle Management**:
   * *Prefer*: `ICleanupComponentData` to destroy companion GameObjects when their parent entity is deleted.
   * *Prefer*: Forcing `main.loop = false` and `main.stopAction = ParticleSystemStopAction.None` on instantiated VFX clones (never editing vendor prefabs), calling `Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear)` before teleporting, draining transient event buffers every frame, and guarding `Destroy` vs. `DestroyImmediate` in `OnDestroy()`.
@@ -426,7 +476,8 @@ public class PlayerHealthUI : MonoBehaviour
 * **Common Pitfalls**:
   * *Avoid*: Calling factory methods on `UnityObjectRef<T>` (they do not exist).
   * *Avoid*: Calling unqualified `Instantiate()` inside `SystemBase` (must prefix with `UnityEngine.Object.`).
-  * *Avoid*: Storing managed object references directly in standard `IComponentData` without `UnityObjectRef<T>` (breaks unmanaged memory layouts).
+  * *Avoid*: Storing managed object references directly in `IComponentData` without `UnityObjectRef<T>` (`CS8377` when the component is used).
+  * *Avoid*: `GetComponentObject`, `AddComponentObject`, and `SystemAPI.ManagedAPI` (compile error `CS0619`).
 
 ---
 
@@ -437,12 +488,15 @@ public class PlayerHealthUI : MonoBehaviour
 - Systems Architecture: [High-Performance Systems with ISystem](./ecs-systems.md)
 - Scene Setup: [DOTS/ECS Scene Architecture & Subscenes](./ecs-scene-architecture.md)
 - Third-Party Prefab & VFX Audits: [Third-Party Asset Intake for DOTS](./third-party-asset-intake.md)
+- Compiler Diagnostics: [Common Compilation & Burst Errors](./common-compilation-errors.md)
 - UI Performance: [UI Toolkit & DOTS Integration](./unity-ui-performance.md)
 
-[^unity-entities-systembase]: Unity Entities 1.4 - SystemBase
-[^unity-entities-hybrid-components]: Unity Entities 1.4 - Companion GameObjects
-[^unity-entities-cleanup-components]: Unity Entities 1.4 - Cleanup Components
-[^unity-entities-dynamic-buffers]: Unity Entities 1.4 - Dynamic Buffers
-[^unity-particlesystem-isalive]: Unity 6.6 ScriptReference - ParticleSystem.IsAlive
-[^unity-particlesystem-stop]: Unity 6.6 ScriptReference - ParticleSystem.Stop
-[^unity-particlesystem-stopaction]: Unity 6.6 ScriptReference - ParticleSystem.MainModule.stopAction
+[^unity-entities-systembase]: Unity Entities 6.7 - SystemBase
+[^unity-entities-hybrid-components]: Entities Graphics 6.7 - Companion Components
+[^unity-entities-cleanup-components]: Unity Entities 6.7 - Cleanup Components
+[^unity-entities-dynamic-buffers]: Unity Entities 6.7 - Dynamic Buffers
+[^unity-particlesystem-isalive]: Unity 6.7 ScriptReference - ParticleSystem.IsAlive
+[^unity-particlesystem-stop]: Unity 6.7 ScriptReference - ParticleSystem.Stop
+[^unity-particlesystem-stopaction]: Unity 6.7 ScriptReference - ParticleSystem.MainModule.stopAction
+[^unity-entities-object-refs]: Unity Entities 6.7 - Reference Unity Objects in Your Code
+[^unity-entities-upgrade-guide]: Unity Entities 6.7 - Upgrade Guide

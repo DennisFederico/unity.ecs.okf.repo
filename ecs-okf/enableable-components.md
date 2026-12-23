@@ -1,21 +1,23 @@
 ---
-description: High-frequency state toggling without structural changes using IEnableableComponent, EnabledRefRW, and query filters in Unity 6.6 / Entities 1.4+.
+description: High-frequency state toggling without structural changes using IEnableableComponent, EnabledRefRW, and query filters in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T08:35:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
   - at: 2026-12-03T09:50:00Z
     by: curator/antigravity
 sources:
   - id: unity-entities-enableable-intro
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-enableable-intro.html
-    title: Unity Entities 1.4 - Enableable Components Introduction
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-enableable-intro.html
+    title: Unity Entities 6.7 - Enableable Components Introduction
   - id: unity-entities-enableable-use
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-enableable-use.html
-    title: Unity Entities 1.4 - Using Enableable Components
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-enableable-use.html
+    title: Unity Entities 6.7 - Using Enableable Components
   - id: unity-entities-enableable-structural
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/structural-changes-enableable-components.html
-    title: Unity Entities 1.4 - Manage Structural Changes with Enableable Components
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/structural-changes-enableable-components.html
+    title: Unity Entities 6.7 - Manage Structural Changes with Enableable Components
 status: stable
 tags:
   - dots
@@ -91,7 +93,7 @@ When matching entities, ECS evaluates enableable components according to query c
 | Query Method | Behavior |
 | :--- | :--- |
 | **Default `SystemAPI.Query<T>()`** | Matches only entities where `T` is **present AND enabled**. |
-| **`EnabledRefRW<T>` / `EnabledRefRO<T>` in `Query<...>`** | Implicitly matches only entities where `T` is **present AND enabled** (no `.WithAll<T>()` needed; *Verified on com.unity.entities 6.6.0*). Chain `.WithDisabled<T>()` to match disabled-only entities instead. |
+| **`EnabledRefRW<T>` / `EnabledRefRO<T>` in `Query<...>`** | Implicitly matches only entities where `T` is **present AND enabled** (no `.WithAll<T>()` needed; *Verified on com.unity.entities 6.7.0*). Chain `.WithDisabled<T>()` to match disabled-only entities instead. |
 | **`.WithAll<T>()`** | Matches only entities where `T` is **present AND enabled**. Do not duplicate `T` here if `T` or `EnabledRefRW<T>` is already in the `Query<...>` tuple (see [Common Compilation & Burst Errors](./common-compilation-errors.md)). |
 | **`.WithDisabled<T>()`** | Matches only entities where `T` is **present AND disabled**. |
 | **`.WithPresent<T>()`** | Matches entities having `T` regardless of enabled state. |
@@ -155,7 +157,7 @@ public partial struct StunApplySystem : ISystem
 
 ### Same-Frame Disable-in-Place Re-Match Trap (`WithDisabled<T>`)
 
-When System A recycles or deactivates an entity `X` in place (`active.ValueRW = false`) and emits an event (e.g., into a `DynamicBuffer<HitEvent>`) consumed by System B later in the **same frame**, `X` is immediately present-and-disabled. If System B queries `.WithDisabled<T>()` to allocate fresh pooled entities (such as spawning child fragments), **the query will also match `X` itself** (*Verified on com.unity.entities 6.6.0*).
+When System A recycles or deactivates an entity `X` in place (`active.ValueRW = false`) and emits an event (e.g., into a `DynamicBuffer<HitEvent>`) consumed by System B later in the **same frame**, `X` is immediately present-and-disabled. If System B queries `.WithDisabled<T>()` to allocate fresh pooled entities (such as spawning child fragments), **the query will also match `X` itself** (*Verified on com.unity.entities 6.7.0*).
 
 * **Fix:** Chain `.WithEntityAccess()` and explicitly skip the source entity (`if (candidate == evt.SourceEntity) continue;`):
 
@@ -213,6 +215,6 @@ state.EntityManager.SetComponentEnabled<StunnedTag>(stunQuery, false);
 - Entity Pooling Composition: [Zero-Structural-Change Entity Pooling](./entity-pooling.md)
 - Compiler Diagnostics: [Common Compilation & Burst Errors](./common-compilation-errors.md)
 
-[^unity-entities-enableable-intro]: Unity Entities 1.4 - Enableable Components Introduction
-[^unity-entities-enableable-use]: Unity Entities 1.4 - Using Enableable Components
-[^unity-entities-enableable-structural]: Unity Entities 1.4 - Manage Structural Changes with Enableable Components
+[^unity-entities-enableable-intro]: Unity Entities 6.7 - Enableable Components Introduction
+[^unity-entities-enableable-use]: Unity Entities 6.7 - Using Enableable Components
+[^unity-entities-enableable-structural]: Unity Entities 6.7 - Manage Structural Changes with Enableable Components

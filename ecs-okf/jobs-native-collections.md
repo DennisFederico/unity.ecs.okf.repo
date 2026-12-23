@@ -1,15 +1,18 @@
 ---
-description: Multithreaded execution using IJobEntity and IJobParallelFor, NativeContainer lifecycles, and thread-safe parallel writers in Unity Entities 1.4+.
+description: Multithreaded execution using IJobEntity and IJobParallelFor, NativeContainer lifecycles, and thread-safe parallel writers in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T12:25:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
 sources:
   - id: unity-entities-ijobentity
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-ijobentity.html
-    title: Unity Entities 1.4 - IJobEntity
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/iterating-data-ijobentity.html
+    title: Unity Entities 6.7 - IJobEntity
   - id: unity-collections-allocators
-    resource: https://docs.unity3d.com/Packages/com.unity.collections@2.4/manual/allocator-overview.html
-    title: Unity Collections 2.4 - Allocator Overview
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/allocators-overview.html
+    title: Unity Entities 6.7 - Allocators Overview
 status: stable
 tags:
   - dots
@@ -165,9 +168,10 @@ public partial struct SpatialHashSystem : ISystem
 ## 5. Cross-References
 
 - System Architecture: [High-Performance Systems with ISystem](ecs-systems.md)
+- Removed Job APIs (`Entities.ForEach`, `Job.WithCode`): [Common Compilation & Burst Errors](./common-compilation-errors.md)
 - Query Building: [Entity Queries & Filtering](entity-queries.md)
 - Dynamic Arrays: [Dynamic Buffers](dynamic-buffers.md)
 - Structural Commands: [Entity Command Buffers](ecb-structural.md)
 
-[^unity-entities-ijobentity]: Unity Entities 1.4 - IJobEntity
-[^unity-collections-allocators]: Unity Collections 2.4 - Allocator Overview
+[^unity-entities-ijobentity]: Unity Entities 6.7 - IJobEntity
+[^unity-collections-allocators]: Unity Entities 6.7 - Allocators Overview

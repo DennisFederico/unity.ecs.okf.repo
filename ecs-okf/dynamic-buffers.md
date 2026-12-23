@@ -1,24 +1,26 @@
 ---
-description: Defining, baking, querying, updating, and safely re-acquiring resizable array components (IBufferElementData) and parallel job lookups in Unity 6.6 / Entities 1.4+.
+description: Defining, baking, querying, updating, and safely re-acquiring resizable array components (IBufferElementData) and parallel job lookups in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T08:55:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
   - at: 2026-12-03T17:36:00Z
     by: reviewer/claude
 sources:
   - id: unity-entities-buffer-intro
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-buffer-introducing.html
-    title: Unity Entities 1.4 - Dynamic Buffer Components Introduction
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-buffer-introducing.html
+    title: Unity Entities 6.7 - Dynamic Buffer Components Introduction
   - id: unity-entities-buffer-create
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-buffer-create.html
-    title: Unity Entities 1.4 - Create a Dynamic Buffer Component
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-buffer-create.html
+    title: Unity Entities 6.7 - Create a Dynamic Buffer Component
   - id: unity-entities-buffer-jobs
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-buffer-jobs.html
-    title: Unity Entities 1.4 - Dynamic Buffers in Jobs
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-buffer-jobs.html
+    title: Unity Entities 6.7 - Dynamic Buffers in Jobs
   - id: unity-entities-buffer-set-capacity
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-buffer-set-capacity.html
-    title: Unity Entities 1.4 - Declare InternalBufferCapacity for a DynamicBuffer
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-buffer-set-capacity.html
+    title: Unity Entities 6.7 - Declare InternalBufferCapacity for a DynamicBuffer
 status: stable
 tags:
   - dots
@@ -121,18 +123,17 @@ public partial struct PlayerInventorySystem : ISystem
             // 1. Iterate over buffer elements (reverse loop when removing)
             for (int i = inventory.Length - 1; i >= 0; i--)
             {
-                var item = inventory[i];
-
-                if (item.Quantity <= 0)
+                if (inventory[i].Quantity <= 0)
                 {
                     // Remove depleted items
                     inventory.RemoveAt(i);
                 }
                 else
                 {
-                    // Modify element in place
-                    item.Quantity--;
-                    inventory[i] = item;
+                    // Modify the element in place through a ref.
+                    // 'inventory[i] = item' does not compile here (CS1654): the
+                    // foreach variable is read-only.
+                    inventory.ElementAt(i).Quantity--;
                 }
             }
 
@@ -147,7 +148,7 @@ public partial struct PlayerInventorySystem : ISystem
 
 ## 4. Cross-Entity Lookups in Parallel Jobs (`BufferLookup<T>`)
 
-When parallel jobs need to inspect or read buffers attached to other entities (e.g., when a player entity loots a target chest or enemy), use `BufferLookup<T>`:[^unity-entities-buffer-jobs]
+When parallel jobs need to inspect or read buffers attached to other entities (e.g., when a player entity loots a target chest or enemy), use `BufferLookup<T>`.[^unity-entities-buffer-jobs] Use a different element type for the source and the destination: a job that writes `DynamicBuffer<T>` and also holds a `BufferLookup<T>` of the same `T` has two containers for the same data, which the job safety system rejects as aliasing.
 
 ```csharp
 using Unity.Entities;
@@ -159,23 +160,32 @@ public struct TargetLootEntity : IComponentData
     public Entity Value;
 }
 
+// Buffer on the chest or enemy; a separate type from the player's InventoryItem
+public struct LootItem : IBufferElementData
+{
+    public int ItemId;
+    public int Quantity;
+}
+
 [BurstCompile]
 public partial struct PlayerLootJob : IJobEntity
 {
-    // Read-only access to any entity's InventoryItem buffer
-    [ReadOnly] public BufferLookup<InventoryItem> InventoryLookup;
+    // Read-only access to any entity's LootItem buffer
+    [ReadOnly] public BufferLookup<LootItem> LootLookup;
 
     public void Execute(in TargetLootEntity target, ref DynamicBuffer<InventoryItem> playerInventory)
     {
-        // Safely inspect target entity's inventory buffer across threads
-        if (InventoryLookup.HasBuffer(target.Value))
+        // Safely inspect the target entity's loot buffer across threads
+        if (LootLookup.TryGetBuffer(target.Value, out DynamicBuffer<LootItem> loot))
         {
-            DynamicBuffer<InventoryItem> targetInventory = InventoryLookup[target.Value];
-
-            for (int i = 0; i < targetInventory.Length; i++)
+            for (int i = 0; i < loot.Length; i++)
             {
-                // Transfer items into player inventory
-                playerInventory.Add(targetInventory[i]);
+                // Copy items into the player inventory
+                playerInventory.Add(new InventoryItem
+                {
+                    ItemId = loot[i].ItemId,
+                    Quantity = loot[i].Quantity
+                });
             }
         }
     }
@@ -184,23 +194,23 @@ public partial struct PlayerLootJob : IJobEntity
 [BurstCompile]
 public partial struct LootSystem : ISystem
 {
-    private BufferLookup<InventoryItem> _inventoryLookup;
+    private BufferLookup<LootItem> _lootLookup;
 
     [BurstCompile]
     public void OnCreate(ref SystemState state)
     {
-        _inventoryLookup = state.GetBufferLookup<InventoryItem>(isReadOnly: true);
+        _lootLookup = state.GetBufferLookup<LootItem>(isReadOnly: true);
     }
 
     [BurstCompile]
     public void OnUpdate(ref SystemState state)
     {
         // Always refresh lookup handles before scheduling parallel jobs
-        _inventoryLookup.Update(ref state);
+        _lootLookup.Update(ref state);
 
         new PlayerLootJob
         {
-            InventoryLookup = _inventoryLookup
+            LootLookup = _lootLookup
         }.ScheduleParallel();
     }
 }
@@ -216,7 +226,8 @@ When structural modifications or deferred commands are required, use ECB buffer 
 var ecb = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>()
                    .CreateCommandBuffer(state.WorldUnmanaged);
 
-// 1. Add buffer asynchronously at playback
+// newEntity: returned by ecb.CreateEntity() or ecb.Instantiate(), or an existing entity
+// 1. Record the buffer now; it is added to the entity at playback
 DynamicBuffer<InventoryItem> deferredBuffer = ecb.AddBuffer<InventoryItem>(newEntity);
 
 // 2. Append an element to an existing entity's buffer at playback
@@ -271,7 +282,7 @@ inventory.Add(new InventoryItem { ItemId = 1, Quantity = 1 });
 - Structural Commands: [Entity Command Buffers](./ecb-structural.md)
 - Headless Test Setup: [ECS Unit & PlayMode Smoke Testing](./ecs-testing.md)
 
-[^unity-entities-buffer-intro]: Unity Entities 1.4 - Dynamic Buffer Components Introduction
-[^unity-entities-buffer-create]: Unity Entities 1.4 - Create a Dynamic Buffer Component
-[^unity-entities-buffer-jobs]: Unity Entities 1.4 - Dynamic Buffers in Jobs
-[^unity-entities-buffer-set-capacity]: Unity Entities 1.4 - Declare InternalBufferCapacity for a DynamicBuffer
+[^unity-entities-buffer-intro]: Unity Entities 6.7 - Dynamic Buffer Components Introduction
+[^unity-entities-buffer-create]: Unity Entities 6.7 - Create a Dynamic Buffer Component
+[^unity-entities-buffer-jobs]: Unity Entities 6.7 - Dynamic Buffers in Jobs
+[^unity-entities-buffer-set-capacity]: Unity Entities 6.7 - Declare InternalBufferCapacity for a DynamicBuffer

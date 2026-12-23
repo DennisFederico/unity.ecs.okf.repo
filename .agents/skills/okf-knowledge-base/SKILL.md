@@ -40,8 +40,8 @@ generated:
   by: curator/agent-name     # Identifies the generating or authoring agent
 sources:
   - id: unity-entities-baking # Kebab-case citation ID referenced in the body
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/baking-overview.html
-    title: Unity Entities 1.4 - Baking Overview
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/baking-overview.html
+    title: Unity Entities 6.7 - Baking Overview
 ---
 ```
 
@@ -72,10 +72,10 @@ sources:
    - **Never** use HTML `<a>` tags.
    - All links must resolve to valid `.md` files that exist in the bundle.
 4. **Code Quality, Version Convention & Grounding**:
-   - Target **Unity 6.6 / Entities 1.4+** in card descriptions and code examples (cite official `@1.4` / `@6.6` manual URLs, and `com.unity.pipeline@1.0` for agentic CLI playbooks).
+   - Target **Unity 6.7 LTS / Entities 6.7** in card descriptions and code examples (cite official `@6.7` manual URLs, and `com.unity.pipeline@1.2` for agentic CLI playbooks).
    - Emphasize unmanaged `ISystem`, `IComponentData`, `SystemAPI.Query`, and Burst compilation.
    - Clarify boundaries between managed authoring (`MonoBehaviour`, `Baker<T>`) and unmanaged runtime.
-   - **Repo-Agnostic Prose**: Never embed project-specific commit hashes, local paths, or repo names inside card text. For empirically verified runtime behavior not explicitly stated in official docs, use a concise inline note: `Verified on <package> <version>` (e.g., `Verified on com.unity.entities 6.6.0` or `Verified on com.unity.physics 6.6.0`).
+   - **Repo-Agnostic Prose**: Never embed project-specific commit hashes, local paths, or repo names inside card text. For empirically verified runtime behavior not explicitly stated in official docs, use a concise inline note: `Verified on <package> <version>` (e.g., `Verified on com.unity.entities 6.7.0` or `Verified on com.unity.physics 6.7.0`).
    - **Direct Grounding**: Verify Unity APIs via `context7:query-docs` directly using the canonical library IDs in `AGENTS.md` (NEVER call `resolve-library-id`) or installed `Library/PackageCache/com.unity.*/Documentation~/` pages.
 
 ---

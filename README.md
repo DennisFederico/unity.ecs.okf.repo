@@ -1,12 +1,12 @@
 # Unity ECS Knowledge Repository (OKF v0.2) - v0.2.7
 
-An authoritative, machine-readable knowledge base of **modern Unity DOTS / Entities 1.4+ and Unity 6** architecture patterns, best practices, and troubleshooting guides, formatted according to the [Open Knowledge Format (OKF) v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format).
+An authoritative, machine-readable knowledge base of **modern Unity DOTS (Unity 6.7 LTS / Entities 6.7)** architecture patterns, best practices, and troubleshooting guides, formatted according to the [Open Knowledge Format (OKF) v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format).
 
 ---
 
 ## Purpose & Motivation
 
-Large Language Models (LLMs) used in AI coding assistants frequently struggle with Unity DOTS because their pre-training corpora contain deprecated code patterns (such as obsolete `IAspect` implementations, `Entities.ForEach`, old conversion workflows, and managed component misuse). 
+Large Language Models (LLMs) used in AI coding assistants frequently struggle with Unity DOTS because their pre-training corpora contain code patterns that no longer compile (such as `IAspect` implementations, `Entities.ForEach`, old conversion workflows, and managed component misuse). 
 
 This repository bridges that gap by maintaining an up-to-date, grounded corpus of canonical ECS patterns that can be queried directly by AI assistants (Antigravity, GitHub Copilot, Cursor, Claude Code, etc.) during active development.
 
@@ -25,7 +25,7 @@ unity.ecs.okf.repo/
 │   ├── baking.md                 # Concept card: Baker<T> and TransformUsageFlags
 │   ├── ecs-systems.md            # Concept card: Unmanaged ISystem lifecycle
 │   ├── singletons.md             # Concept card: Singleton patterns and Burst access
-│   └── ... (24+ concept cards)
+│   └── ... (one file per concept card)
 ├── AGENTS.md                     # Agent role, grounding tools, and technical rules
 ├── start_kiso-okf.ps1            # Starts the Kiso MCP Server (Streamable HTTP on port 61080)
 ├── testing_prompts.md            # Verified test prompts for authoring agents
@@ -84,4 +84,3 @@ To build human-readable HTML documentation and an `llms.txt` file from this bund
 ```powershell
 kiso-cli.exe build -s ecs-okf
 ```
-

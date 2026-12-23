@@ -10,7 +10,7 @@ These prompts are designed to test an AI agent (Antigravity, Copilot, Cursor, Cl
 You are an expert technical author working on the Unity ECS knowledge repository.
 Follow the conventions and workflows defined in `.agents/skills/okf-knowledge-base/SKILL.md`.
 
-Your task is to create a new canonical knowledge card on **Parent & Child Entity Hierarchies in Unity Entities 1.4+**:
+Your task is to create a new canonical knowledge card on **Parent & Child Entity Hierarchies in Unity 6.7 LTS / Entities 6.7**:
 1. Check `ecs-okf/index.md` and ensure the concept ID `entity-hierarchies` is unique.
 2. Create `ecs-okf/entity-hierarchies.md` with:
    - Frontmatter: `type: Architecture Guide`, appropriate title, description, tags (`dots`, `ecs`, `hierarchy`, `transforms`), ISO 8601 UTC `generated.at`, and official Unity Entities documentation in `sources`.

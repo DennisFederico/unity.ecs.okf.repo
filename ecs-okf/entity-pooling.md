@@ -1,24 +1,26 @@
 ---
-description: Architecture guide for zero-structural-change ECS entity pooling in Unity 6.6 / Entities 1.4+, composing baked PoolConfig singletons, runtime PoolInitialized tags, one-shot pre-warming across system groups, IEnableableComponent toggling, and viewport-centered recycling.
+description: Architecture guide for zero-structural-change ECS entity pooling in Unity 6.7 LTS / Entities 6.7, composing baked PoolConfig singletons, runtime PoolInitialized tags, one-shot pre-warming across system groups, IEnableableComponent toggling, and viewport-centered recycling.
 generated:
   at: 2026-12-03T14:35:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
   - at: 2026-12-03T17:36:00Z
     by: reviewer/claude
 sources:
   - id: unity-entities-enableable
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/structural-changes-enableable-components.html
-    title: Unity Entities 1.4 - Manage Structural Changes with Enableable Components
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/structural-changes-enableable-components.html
+    title: Unity Entities 6.7 - Manage Structural Changes with Enableable Components
   - id: unity-entities-ecb-systems
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-entity-command-buffer-automatic-playback.html
-    title: Unity Entities 1.4 - Automatic EntityCommandBuffer Playback
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-entity-command-buffer-automatic-playback.html
+    title: Unity Entities 6.7 - Automatic EntityCommandBuffer Playback
   - id: unity-entities-update-order
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-update-order.html
-    title: Unity Entities 1.4 - System Update Order & Groups
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-update-order.html
+    title: Unity Entities 6.7 - System Update Order & Groups
   - id: unity-entities-prefab-instantiation
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/ecs-workflow-example-prefab-instantiation.html
-    title: Unity Entities 1.4 - Prefab Instantiation Workflow
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/ecs-workflow-example-prefab-instantiation.html
+    title: Unity Entities 6.7 - Prefab Instantiation Workflow
 status: stable
 tags:
   - dots
@@ -254,7 +256,7 @@ foreach (var (transform, data, active) in
 
 ## 4. Key Pitfalls & Guardrails
 
-* **Why `IEnableableComponent` + Parking Instead of `Unity.Entities.Disabled`:** Adding or removing `Unity.Entities.Disabled` is a structural change (chunk migration). Flipping an `IEnableableComponent` bit is zero-structural-change. To hide rendering without structural changes, Entities Graphics' `MaterialMeshInfo` is itself an `IEnableableComponent`, though it sits on every renderable child entity — so setting `Scale = 0f` on the `LinkedEntityGroup` root (children inherit `LocalToWorld`) is simpler for multi-mesh prefabs. **Parking off-plane (e.g., `Y = -1000f`) plus the disabled enableable bit** keeps slots out of spatial queries (not `Scale = 0f`). **Do not set `Scale = 0f` on `com.unity.physics` bodies:** Unity Physics asserts `scale != 0` (*Verified on `com.unity.physics 6.6.0`*); if the pooled prefab has a `PhysicsCollider`, keep `scale = 1`, park by position, disable `MaterialMeshInfo` (or filter collisions), and zero/freeze dynamic body motion (e.g., zero `PhysicsVelocity` or park as kinematic/filtered so gravity does not integrate while parked).
+* **Why `IEnableableComponent` + Parking Instead of `Unity.Entities.Disabled`:** Adding or removing `Unity.Entities.Disabled` is a structural change (chunk migration). Flipping an `IEnableableComponent` bit is zero-structural-change. To hide rendering without structural changes, Entities Graphics' `MaterialMeshInfo` is itself an `IEnableableComponent`, though it sits on every renderable child entity — so setting `Scale = 0f` on the `LinkedEntityGroup` root (children inherit `LocalToWorld`) is simpler for multi-mesh prefabs. **Parking off-plane (e.g., `Y = -1000f`) plus the disabled enableable bit** keeps slots out of spatial queries (not `Scale = 0f`). **Do not set `Scale = 0f` on `com.unity.physics` bodies:** Unity Physics asserts `scale != 0` (*Verified on `com.unity.physics 6.7.0`*); if the pooled prefab has a `PhysicsCollider`, keep `scale = 1`, park by position, disable `MaterialMeshInfo` (or filter collisions), and zero/freeze dynamic body motion (e.g., zero `PhysicsVelocity` or park as kinematic/filtered so gravity does not integrate while parked).
 * **Viewport-Centered Distance Culling (With Hysteresis):** In scrolling or infinite arenas, measure recycle distance from the **active camera / viewport center** — never from world origin `(0, 0, 0)`. Ensure `DespawnRadius > SpawnRadiusMax` with a comfortable hysteresis margin so newly spawned off-screen entities are not immediately recycled.
 * **Defensive Empty-Pool Handling:** Even when pre-warming in `InitializationSystemGroup`, never decrement an opening-wave counter unless a disabled slot was actually acquired — this protects against delayed SubScene streaming or temporary pool exhaustion.
 * **Same-Frame Disable-in-Place Re-Match Trap:** When System A recycles a parent entity in place (`active.ValueRW = false`) and System B activates children from `.WithDisabled<T>()` later in the same frame, chain `.WithEntityAccess()` and skip `candidate == sourceEntity` (see [Enableable Components](./enableable-components.md)).
@@ -271,7 +273,7 @@ foreach (var (transform, data, active) in
 - Managed Shuriken VFX Pools: [Hybrid ECS & Companion GameObjects](./hybrid-ecs.md)
 - Testing Pooled Entities: [ECS Unit & PlayMode Smoke Testing](./ecs-testing.md)
 
-[^unity-entities-enableable]: Unity Entities 1.4 - Manage Structural Changes with Enableable Components
-[^unity-entities-ecb-systems]: Unity Entities 1.4 - Automatic EntityCommandBuffer Playback
-[^unity-entities-update-order]: Unity Entities 1.4 - System Update Order & Groups
-[^unity-entities-prefab-instantiation]: Unity Entities 1.4 - Prefab Instantiation Workflow
+[^unity-entities-enableable]: Unity Entities 6.7 - Manage Structural Changes with Enableable Components
+[^unity-entities-ecb-systems]: Unity Entities 6.7 - Automatic EntityCommandBuffer Playback
+[^unity-entities-update-order]: Unity Entities 6.7 - System Update Order & Groups
+[^unity-entities-prefab-instantiation]: Unity Entities 6.7 - Prefab Instantiation Workflow

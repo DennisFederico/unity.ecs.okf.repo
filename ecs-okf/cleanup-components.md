@@ -1,15 +1,21 @@
 ---
-description: Managing entity destruction lifecycles and external resource disposal using ICleanupComponentData and UnityObjectRef in Unity Entities 1.4+.
+description: Managing entity destruction lifecycles and external resource disposal using ICleanupComponentData and UnityObjectRef in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T09:05:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
 sources:
   - id: unity-entities-cleanup-concept
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-cleanup.html
-    title: Unity Entities 1.4 - Cleanup Components
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-cleanup.html
+    title: Unity Entities 6.7 - Cleanup Components
   - id: unity-entities-cleanup-create
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/components-cleanup-create.html
-    title: Unity Entities 1.4 - Define a Cleanup Component
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/components-cleanup-create.html
+    title: Unity Entities 6.7 - Define a Cleanup Component
+  - id: unity-entities-object-refs
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/reference-unity-objects.html
+    title: Unity Entities 6.7 - Reference Unity Objects in Your Code
 status: stable
 tags:
   - dots
@@ -39,7 +45,7 @@ When `EntityManager.DestroyEntity` (or `ecb.DestroyEntity`) is called on an enti
 
 ## 2. Defining Cleanup Components
 
-Implement `ICleanupComponentData` on an unmanaged struct. If the cleanup component needs to reference a managed asset or GameObject instance, wrap it in `UnityObjectRef<T>`:[^unity-entities-cleanup-create]
+Implement `ICleanupComponentData` on an unmanaged struct. If the cleanup component needs to reference a managed asset or GameObject instance, wrap it in `UnityObjectRef<T>`.[^unity-entities-object-refs] Cleanup components are always unmanaged:[^unity-entities-cleanup-create]
 
 ```csharp
 using Unity.Entities;
@@ -145,6 +151,7 @@ public partial struct MonsterCleanupSystem : ISystem
   * *Prefer*: Checking `.WithNone<LocalTransform>()` for spatial entities, as `DestroyEntity` automatically strips transforms alongside gameplay components.
   * *Prefer*: Checking `.WithNone<PrimaryTag>()` for non-spatial entities (e.g., `.WithNone<MonsterTag>()`).
 * **Final Removal**:
+  * *Prefer*: Also handling the entities that still have the cleanup component in the system's `OnDestroy`, so that external resources are released at shutdown.[^unity-entities-cleanup-create]
   * Always ensure the cleanup system removes the cleanup component via `ecb.RemoveComponent<T>(entity)`. If the cleanup component is never removed, the entity will remain as a permanent memory leak.
 
 ---
@@ -156,5 +163,6 @@ public partial struct MonsterCleanupSystem : ISystem
 - Entity Spawning: [Entity Spawning & Prefabs](entity-spawning.md)
 - High-Performance Systems: [High-Performance Systems with ISystem](ecs-systems.md)
 
-[^unity-entities-cleanup-concept]: Unity Entities 1.4 - Cleanup Components
-[^unity-entities-cleanup-create]: Unity Entities 1.4 - Define a Cleanup Component
+[^unity-entities-cleanup-concept]: Unity Entities 6.7 - Cleanup Components
+[^unity-entities-cleanup-create]: Unity Entities 6.7 - Define a Cleanup Component
+[^unity-entities-object-refs]: Unity Entities 6.7 - Reference Unity Objects in Your Code

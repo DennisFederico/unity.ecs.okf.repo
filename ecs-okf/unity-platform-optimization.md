@@ -1,18 +1,30 @@
 ---
-description: Native Burst optimization, SIMD auto-vectorization, FloatMode.Fast directives, ProfilerMarker instrumentation, and mobile/console deployment tuning in Unity 6 and Entities 1.4+.
+description: Native Burst optimization, SIMD auto-vectorization, FloatMode selection, AOT settings, ProfilerMarker instrumentation, and mobile/console deployment tuning in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-08T00:15:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
 sources:
   - id: unity-burst-simd
-    resource: https://docs.unity3d.com/Packages/com.unity.burst@1.8/manual/optimization-simd.html
-    title: Unity Burst 1.8 - SIMD Vectorization
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/optimization-loop-vectorization.html
+    title: Unity 6.7 Manual - Burst Loop Vectorization
   - id: unity-burst-float-mode
-    resource: https://docs.unity3d.com/Packages/com.unity.burst@1.8/manual/optimization-floating-point-options.html
-    title: Unity Burst 1.8 - Floating-Point Precision Options
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/float-precision-determinism.html
+    title: Unity 6.7 Manual - Burst Floating-Point Precision & Determinism
   - id: unity-entities-profiling
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/profile-overview.html
-    title: Unity Entities 1.4 - Profiling Overview
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/performance-debugging.html
+    title: Unity Entities 6.7 - Profiling Overview
+  - id: unity-burst-synchronous
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/compilation-synchronous.html
+    title: Unity 6.7 Manual - Burst Compilation in Play Mode
+  - id: unity-burst-inspector
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/editor-burst-inspector.html
+    title: Unity 6.7 Manual - Burst Inspector Window
+  - id: unity-burst-aot
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/building-aot-settings.html
+    title: Unity 6.7 Manual - Burst AOT Settings
 status: stable
 tags:
   - dots
@@ -34,34 +46,49 @@ Achieving maximum frame rates across hardware targets—from mobile chipsets (AR
 
 ## 1. Burst Compiler Optimization Directives
 
-By default, the Burst compiler follows standard floating-point precision rules. For gameplay physics, spatial transformations, and math-heavy simulations, configuring compilation directives yields massive throughput gains:[^unity-burst-float-mode]
+> [!NOTE]
+> **Burst 2.0 on Unity 6.7:** Burst is part of the Unity Editor. The `com.unity.burst` 2.0.0 package only forwards to the built-in version, and the Burst documentation is in the Unity Manual. Code that uses `Unity.Burst` does not change.
+
+By default, Burst uses `FloatMode.Strict`: it does not reorder calculations, and it respects NaN and denormal values. For math-heavy jobs that do not need exact ordering, select `FloatMode.Fast`:[^unity-burst-float-mode]
 
 ```csharp
-using Unity.Entities;
 using Unity.Burst;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
 
-[BurstCompile(
-    FloatMode = FloatMode.Fast, 
-    FloatPrecision = FloatPrecision.Standard, 
-    CompileSynchronously = true
-)]
-public partial struct HighThroughputSimulationSystem : ISystem
+public struct Velocity : IComponentData
 {
-    [BurstCompile]
-    public void OnUpdate(ref SystemState state)
+    public float3 Value;
+}
+
+// Put the options on the job that contains the hot loop
+[BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
+public partial struct IntegrateVelocityJob : IJobEntity
+{
+    public float DeltaTime;
+
+    void Execute(ref LocalTransform transform, in Velocity velocity)
     {
-        // Simulation loops executing with SIMD hardware instructions
+        transform.Position += velocity.Value * DeltaTime;
     }
 }
 ```
 
 ### Directive Configuration:
-* **`FloatMode.Fast`**: Permits the compiler to reorder algebraic calculations, eliminate redundant sub-expressions, and use hardware Fused Multiply-Add (FMA/`mad`) instructions. This unlocks aggressive auto-vectorization.
-* **`FloatPrecision.Standard`**: Standardizes 32-bit single-precision floating-point operations, preventing costly 80-bit x87 hardware fallbacks.
-* **`CompileSynchronously = true`**: Enforces synchronous native compilation when the system loads, eliminating first-frame JIT stalls and pipeline hitches in production builds.
 
-> [!NOTE]
-> **FloatMode.Fast Trade-off**: Algebraic reordering may introduce minor bit-level float differences compared to strict IEEE-754 mode. Do not use `FloatMode.Fast` for deterministic lockstep networking simulations where bit-identical cross-platform float math is mandatory.
+| Option | Effect | Use |
+| :--- | :--- | :--- |
+| `FloatMode.Default` / `Strict` | No reordering; NaN and denormals are respected. | Default. |
+| `FloatMode.Fast` | Allows reordering, combined multiply-add, and less precise SIMD instructions. | Visual and gameplay math where the exact order and NaN handling do not matter. |
+| `FloatMode.Deterministic` | Gives consistent results on all supported platforms; 64-bit only; some optimizations are off. | Lockstep or rollback simulation across different hardware. |
+| `FloatPrecision.Standard` | Default; the same as `Medium` (3.5 ulp). `High` is 1.0 ulp. | Leave at the default in most code. |
+
+> [!WARNING]
+> **Determinism:** `FloatMode.Strict` does not guarantee identical results on different platforms. Use `FloatMode.Deterministic` for that. It applies only to Burst-compiled code, does not guarantee identical NaN bit patterns, and hardware-specific intrinsics can still break it.[^unity-burst-float-mode]
+
+### `CompileSynchronously` Is an Editor Setting
+Burst compiles Player builds ahead of time (AOT), so `CompileSynchronously` changes nothing in a build. In Play mode, the default is asynchronous: code runs as managed code until its Burst version is ready. `CompileSynchronously = true` makes the frame wait for the compiler, which can cause hitches. Unity recommends it only for a long job that runs once, for profiling (discard the first call), and for debugging the difference between managed and Burst code.[^unity-burst-synchronous]
 
 ---
 
@@ -86,12 +113,13 @@ SIMD (Single Instruction, Multiple Data) allows a CPU to execute an operation on
 ## 3. Assembly Verification via Burst Inspector
 
 To verify that systems and jobs are achieving native vectorization:
-1. In the Unity Editor menu, select **Burst > Open Inspector...**.
-2. Select your `ISystem` struct or `IJobEntity` job from the list.
+1. In the Unity Editor menu, select **Jobs > Burst > Open Inspector**.[^unity-burst-inspector]
+2. Select your `ISystem` method or `IJobEntity` job in the **Compile Targets** list.
 3. Inspect the native disassembly pane:
-   * **Vectorized Instructions (Green)**: Look for packed vector instructions such as `vmovups`, `vfmadd213ps` (x86) or `fmla.4s`, `ld1.4s` (ARM64).
-   * **Scalar Instructions (Yellow/White)**: Individual float instructions (`movss`, `addss`) indicate the loop could not be vectorized.
+   * **Vectorized Instructions**: Look for packed vector instructions such as `vmovups`, `vfmadd213ps` (x86) or `fmla.4s`, `ld1.4s` (ARM64).
+   * **Scalar Instructions**: Individual float instructions (`movss`, `addss`) in the hot loop indicate that it was not vectorized.
    * **Branch Diagnostics**: Check for loop-carried dependencies or complex branching that forces scalar execution.
+4. To keep a critical loop vectorized, call `Unity.Burst.CompilerServices.Loop.ExpectVectorized()` inside it. Burst then reports a compile error if the loop is not vectorized (the intrinsic is experimental).[^unity-burst-simd]
 
 ---
 
@@ -134,11 +162,12 @@ public partial struct CombatResolutionSystem : ISystem
 
 ### Mobile (Android & iOS)
 * **Thermal Throttling**: Cap frame rates on startup (`Application.targetFrameRate = 60;` or `30` on low-end devices) to prevent mobile chipsets from overheating and dropping into sustained thermal throttling.
-* **Worker Batch Tuning**: In `IJobEntity.ScheduleParallel(batchCount)`, tune the chunk batch size (default 32 to 64). Larger batch sizes reduce worker thread scheduling overhead on low-core mobile devices.
+* **Worker Batch Tuning**: For `IJobParallelFor.Schedule(length, innerloopBatchCount, dependency)`, a larger batch count reduces scheduling overhead when each item is cheap. `IJobEntity.ScheduleParallel` has no batch parameter; it distributes work by chunk.
 * **Texture Compression**: Use **ASTC** (Adaptive Scalable Texture Compression) across all modern mobile builds to reduce memory bandwidth pressure.
 
 ### Desktop & Console
-* **Target Architecture**: Enable AVX2 target extensions in Burst Project Settings when targeting modern PCs and consoles to double SIMD register width from 128-bit to 256-bit.
+* **Target Architecture**: Burst AOT Settings (**Edit > Project Settings > Burst AOT Settings**) select SSE2 and SSE4 for 64-bit builds by default. Add AVX2 when your minimum PC hardware supports it, to use 256-bit registers.[^unity-burst-aot]
+* **Optimize For**: The default is `Balanced`. Select `Performance` for release builds if the longer compile time is acceptable.[^unity-burst-aot]
 * **Multi-Threaded Rendering**: Ensure the Scriptable Render Pipeline (URP) has **SRP Batcher** enabled to batch entity draw calls across the GPU.
 
 ---
@@ -146,8 +175,9 @@ public partial struct CombatResolutionSystem : ISystem
 ## 6. Best Practices & Guidelines
 
 * **Compiler Configuration**:
-  * *Prefer*: `[BurstCompile(FloatMode = FloatMode.Fast, CompileSynchronously = true)]` for all gameplay systems and parallel worker jobs.
-  * *Avoid*: Strict IEEE float modes unless deterministic cross-platform lockstep networking is mandatory.
+  * *Prefer*: `FloatMode.Fast` on math-heavy jobs where the profiler shows a benefit.
+  * *Prefer*: `FloatMode.Deterministic` for simulation that must match across platforms.
+  * *Avoid*: `CompileSynchronously = true` as a general setting (no effect in builds, hitches in Play mode).
 * **Data Design**:
   * *Prefer*: `Unity.Mathematics` types (`float4`, `float3`, `quaternion`) to enable automatic SIMD vectorization.
   * *Avoid*: Storing data in scattered pointer arrays or non-contiguous structures.
@@ -162,10 +192,14 @@ public partial struct CombatResolutionSystem : ISystem
 
 - Core Architecture: [ECS Fundamentals vs OOP](ecs-fundamentals.md)
 - Systems Architecture: [High-Performance Systems with ISystem](ecs-systems.md)
+- Fixed Tick Simulation: [Fixed Tick and Command-Driven Input](./ecs-fixed-step-and-commands.md)
 - Parallel Jobs: [Jobs & Native Collections](jobs-native-collections.md)
 - Math & Determinism: [Working with Random in ECS](random-in-ecs.md)
 - Compilation Diagnostics: [Common Compilation & Burst Errors](common-compilation-errors.md)
 
-[^unity-burst-simd]: Unity Burst 1.8 - SIMD Vectorization
-[^unity-burst-float-mode]: Unity Burst 1.8 - Floating-Point Precision Options
-[^unity-entities-profiling]: Unity Entities 1.4 - Profiling Overview
+[^unity-burst-simd]: Unity 6.7 Manual - Burst Loop Vectorization
+[^unity-burst-float-mode]: Unity 6.7 Manual - Burst Floating-Point Precision & Determinism
+[^unity-entities-profiling]: Unity Entities 6.7 - Profiling Overview
+[^unity-burst-synchronous]: Unity 6.7 Manual - Burst Compilation in Play Mode
+[^unity-burst-inspector]: Unity 6.7 Manual - Burst Inspector Window
+[^unity-burst-aot]: Unity 6.7 Manual - Burst AOT Settings

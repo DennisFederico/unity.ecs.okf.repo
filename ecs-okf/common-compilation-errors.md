@@ -4,6 +4,8 @@ generated:
   at: 2026-09-08T00:10:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-23T17:39:41Z
+    by: curator/claude
   - at: 2026-12-23T12:00:00Z
     by: curator/claude
   - at: 2026-12-03T09:50:00Z
@@ -54,7 +56,7 @@ Because Unity Entities relies heavily on compile-time C# Roslyn Source Generator
 
 ## 1. Canonical Namespace Reference Map (CS0246)
 
-The most frequent compile-time failure for AI developer agents is `CS0246: The type or namespace name 'X' could not be found`.
+The most frequent compile-time failure for AI developer agents is `CS0246: The type or namespace name 'X' could not be found`. A wrong name below an existing namespace, such as `Unity`, gives `CS0234` instead.
 
 > [!CAUTION]
 > **Prevent Cascading Hallucinations**: When encountering `CS0246`, never attempt to replace DOTS native types with managed approximations (e.g., substituting `Vector3` for `float3`, or `List<T>` for `DynamicBuffer<T>`). Simply verify and add the missing `using` directive at the top of the file:
@@ -118,7 +120,7 @@ Most training data and older samples use these APIs. They do not compile on Unit
 | `SubScene` as a component on a scene or section entity | `CS0619` from `GetComponentObject<SubScene>`; **no error** from `HasComponent<SubScene>` or `.WithAll<SubScene>()`, which no longer match | `SubSceneReference`; read `.SubScene.Value` on the main thread[^unity-upgrade-guide-67] (see [Scene Architecture](./ecs-scene-architecture.md)). |
 | `SubScene.HierarchyColor` | `CS0619` | Remove it. If your own code needs the value, declare a `Color` field of your own. |
 | `InstanceID`-based APIs | Compile error | The `EntityId` overloads. `EntityId` is 64-bit: do not store it in an `int`. |
-| `using Unity.NetCode;` | `CS0246` | `using Unity.Netcode;`[^unity-netcode-upgrade-guide] |
+| `using Unity.NetCode;` | `CS0234` | `using Unity.Netcode;`[^unity-netcode-upgrade-guide] |
 
 These still compile, with an obsolete warning (`CS0618`): `[WriteGroup]`, `EntityQueryOptions.FilterWriteGroup`, `TypeManager.GetWriteGroups` / `GetWriteGroupTypes`, and `ComponentLookup.GetRefRWOptional` / `GetRefROOptional` (see [Entity Queries & Filtering](./entity-queries.md)).
 

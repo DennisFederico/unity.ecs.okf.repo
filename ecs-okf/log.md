@@ -2,6 +2,9 @@
 
 ## 2026-12-23
 
+### Updated Common Compilation & Burst Errors (`CS0234`)
+- Corrected the diagnostic for `using Unity.NetCode;` from `CS0246` to `CS0234`, and added to section 1 that a wrong name below an existing namespace gives `CS0234`.
+
 ### Updated Cards After the Independent Unity 6.7 Review
 - `ecs-scene-architecture.md`, `unity-asset-streaming.md`, `common-compilation-errors.md`: added `SubSceneReference`, which replaces the managed `SubScene` component on scene and section entities, and the trap that `HasComponent<SubScene>` and `.WithAll<SubScene>()` still compile but no longer match.
 - `agentic-scene-assembly.md`, `agentic-ecs-scene-assembly.md`, `ecs-testing.md`: added Safe Mode to exit code `17`, and `safeMode.compileErrors`.

@@ -1,15 +1,27 @@
 ---
-description: Architectural rules, lifecycle callbacks (OnCreate, OnUpdate, OnDestroy), scheduling, update ordering, and Burst compilation for unmanaged ISystem structs in Unity Entities 1.4+.
+description: Architectural rules, lifecycle callbacks (OnCreate, OnUpdate, OnDestroy), scheduling, update ordering, and Burst compilation for unmanaged ISystem structs in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T10:45:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
 sources:
   - id: unity-entities-isystem
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-isystem.html
-    title: Unity Entities 1.4 - ISystem Overview
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-isystem.html
+    title: Unity Entities 6.7 - ISystem Overview
   - id: unity-entities-system-update-order
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-update-order.html
-    title: Unity Entities 1.4 - System Update Order
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-update-order.html
+    title: Unity Entities 6.7 - System Update Order
+  - id: unity-entities-time
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-time.html
+    title: Unity Entities 6.7 - Time Considerations
+  - id: unity-burst-manual
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/introduction-to-burst.html
+    title: Unity 6.7 Manual - Burst Compiler
+  - id: unity-entities-upgrade-guide
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/upgrade-guide.html
+    title: Unity Entities 6.7 - Upgrade Guide
 status: stable
 tags:
   - dots
@@ -23,7 +35,10 @@ type: Architecture Guide
 ---
 # High-Performance Systems with ISystem
 
-In Unity Entities 1.4+, execution logic belongs in unmanaged systems implementing `ISystem`. Because `ISystem` is a `struct`, the entire system lifecycle can be natively compiled by the Burst compiler, eliminating garbage collection and maximizing CPU execution speed.[^unity-entities-isystem]
+In Unity 6.7 LTS / Entities 6.7, execution logic belongs in unmanaged systems implementing `ISystem`. Because `ISystem` is a `struct`, the entire system lifecycle can be natively compiled by the Burst compiler, eliminating garbage collection and maximizing CPU execution speed.[^unity-entities-isystem] On Unity 6.7, Burst is part of the Editor (the `com.unity.burst` 2.0 package only forwards to it); the attributes stay the same.[^unity-burst-manual]
+
+> [!IMPORTANT]
+> `Entities.ForEach` and `Job.WithCode` were removed in Entities 6.5.[^unity-entities-upgrade-guide] Use `SystemAPI.Query` for main-thread loops and `IJobEntity` for scheduled work, in both `ISystem` and `SystemBase`.
 
 ---
 
@@ -72,7 +87,7 @@ public partial struct MovementSystem : ISystem
 
 ## 2. Controlling System Execution (`RequireForUpdate`)
 
-In Entities 1.4+, systems update every frame by default. Use `RequireForUpdate` inside `OnCreate` to prevent empty system updates and eliminate redundant CPU overhead:
+In Entities 6.7, systems update every frame by default. Use `RequireForUpdate` inside `OnCreate` to prevent empty system updates and eliminate redundant CPU overhead:
 
 ```csharp
 [BurstCompile]
@@ -117,6 +132,7 @@ public partial struct CombatResolutionSystem : ISystem
 ### Standard System Groups:
 * `InitializationSystemGroup`: Pre-frame preparation, input gathering, and command buffer playback.
 * `SimulationSystemGroup`: Core gameplay logic, physics, and state updates (default).
+* `FixedStepSimulationSystemGroup`: Child of `SimulationSystemGroup` that runs at a fixed timestep (1/60 s by default). It can update zero, one, or several times per frame.[^unity-entities-time] See [Fixed Tick and Command-Driven Input](./ecs-fixed-step-and-commands.md).
 * `PresentationSystemGroup`: Rendering preparation, animations, and transform-to-graphics synchronization.
 
 ---
@@ -181,7 +197,11 @@ public partial struct MoveParallelJob : IJobEntity
 - Query Building: [Entity Queries & Filtering](entity-queries.md)
 - Parallel Jobs: [Jobs & Native Collections](jobs-native-collections.md)
 - Structural Commands: [Entity Command Buffers](ecb-structural.md)
+- Fixed Tick & Commands: [Fixed Tick and Command-Driven Input](./ecs-fixed-step-and-commands.md)
 - Managed Bridging: [Hybrid ECS & Managed Bridges](hybrid-ecs.md)
 
-[^unity-entities-isystem]: Unity Entities 1.4 - ISystem Overview
-[^unity-entities-system-update-order]: Unity Entities 1.4 - System Update Order
+[^unity-entities-isystem]: Unity Entities 6.7 - ISystem Overview
+[^unity-entities-system-update-order]: Unity Entities 6.7 - System Update Order
+[^unity-entities-time]: Unity Entities 6.7 - Time Considerations
+[^unity-burst-manual]: Unity 6.7 Manual - Burst Compiler
+[^unity-entities-upgrade-guide]: Unity Entities 6.7 - Upgrade Guide

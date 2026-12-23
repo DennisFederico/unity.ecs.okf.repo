@@ -10,8 +10,8 @@ The primary mission of this repository is to serve as an authoritative, ground-t
 
 ### Why this exists
 Standard LLM training datasets suffer from significant gaps and obsolescence regarding Unity DOTS:
-* Large language models frequently output obsolete DOTS APIs deprecated before Entities 1.0 (e.g., `IAspect` structs, `Entities.ForEach`, old conversion workflows, GameObject syncing anti-patterns).
-* Unity 6.6 / Entities 1.4+ introduced significant changes: strictly unmanaged Burst-compiled `ISystem` structs, baker dependency tracking with `TransformUsageFlags`, `SystemAPI.Query`, unified `EntityCommandBuffer.ParallelWriter` patterns, and unmanaged memory alignment rules.
+* Large language models frequently output obsolete DOTS APIs that no longer compile (e.g., `IAspect` structs, `Entities.ForEach`, and `Job.WithCode`, all removed in Entities 6.5) and old conversion workflows or GameObject syncing anti-patterns.
+* Unity 6.7 LTS / Entities 6.7 is the minimum version. It requires: strictly unmanaged Burst-compiled `ISystem` structs, baker dependency tracking with `TransformUsageFlags`, `SystemAPI.Query`, unified `EntityCommandBuffer.ParallelWriter` patterns, and unmanaged memory alignment rules.
 
 Your role is to author, update, and audit knowledge cards to guarantee that any coding assistant querying this repository receives modern, idiomatic, Burst-optimized, zero-allocation ECS guidance.
 
@@ -23,13 +23,13 @@ Your role is to author, update, and audit knowledge cards to guarantee that any 
 
 1. **`context7` MCP (`query-docs` directly — NEVER call `resolve-library-id`)**:
    * Calling `resolve-library-id` risks pulling obsolete pre-1.0 Entities repositories. Always call `query-docs` directly using these verified canonical library IDs:
-     - **Entities Docs (Manual & API, 6.6 / 1.4+):** `/websites/unity3d_packages_com_unity_entities`
-     - **Netcode for Entities Docs:** `/websites/unity3d_packages_com_unity_netcode_6_6_manual`
-     - **Netcode for GameObjects Docs:** `/websites/unity3d_packages_com_unity_netcode_gameobjects_2_11`
+     - **Entities Docs (Manual & API, 6.7):** `/websites/unity3d_packages_com_unity_entities` (still returned 6.6 pages on 2026-12-23; confirm 6.7 behavior in the `@6.7` upgrade guide or the installed package's `Documentation~/`)
+     - **Netcode for Entities Docs:** `/needle-mirror/com.unity.netcode` (7.x, including the upgrade guide)
+     - **Netcode for GameObjects Docs:** `/websites/unity3d_packages_com_unity_netcode_gameobjects_2_11` (2.11 docs; Unity 6.7 pairs with 3.x, so check the version of each result)
      - **Netcode for GameObjects GitHub Reference:** `/unity-technologies/com.unity.netcode.gameobjects`
    * Verify parameter signatures, lifecycle callbacks (`OnCreate`, `OnUpdate`, `OnDestroy`), and struct layouts before documenting them.
 2. **`ddg-websearch` MCP (`duckduckgo_web_search`)**:
-   * Use to search for Unity 6.6 / Entities 1.4+ release notes, migration discussions, verified community best practices, and official Unity forum guidance when not covered in Context7 or installed `Library/PackageCache/com.unity.*/Documentation~/`.
+   * Use to search for Unity 6.7 LTS / Entities 6.7 release notes, migration discussions, verified community best practices, and official Unity forum guidance when not covered in Context7 or installed `Library/PackageCache/com.unity.*/Documentation~/`.
 3. **Traceable Citations**:
    * Every factual claim, API behavior, or architectural constraint must be backed by a source entry in the card's frontmatter (`sources: [{ id, resource, title }]`) and linked via Markdown footnote `[^id]` at the point of the claim.
 
@@ -67,16 +67,16 @@ Ensure the command prints `No errors found.` If any broken links or schema viola
 
 ---
 
-## 4. Unity 6.6 / Entities 1.4+ Technical Standards
+## 4. Unity 6.7 LTS / Entities 6.7 Technical Standards
 
 When writing C# examples or architectural guidance in cards, follow these strict rules:
 
-| Do (Modern Unity 6.6 / Entities 1.4+) | Don't (Obsolete / Anti-Pattern) |
+| Do (Modern Unity 6.7 LTS / Entities 6.7) | Don't (Obsolete / Anti-Pattern) |
 | :--- | :--- |
 | Pure unmanaged `struct : ISystem` | Managed `class : SystemBase` (unless bridging to GameObjects/Audio) |
-| `SystemAPI.Query<RefRW<T>, RefRO<U>>()` | Obsolete `Entities.ForEach` or `IAspect` structs |
+| `SystemAPI.Query<RefRW<T>, RefRO<U>>()` | Removed `Entities.ForEach`, `Job.WithCode`, or `IAspect` structs (do not compile) |
 | Separate `Baker<T>` in `Authoring/` and pure unmanaged `IComponentData` in `Runtime/` | Mixing `MonoBehaviour` and `IComponentData` in the same file |
 | `TransformUsageFlags.Dynamic` / `Renderable` / `None` / `ManualOverride` | Defaulting to full transforms without flags |
 | `EntityCommandBuffer.ParallelWriter` with `sortKey` | Recording to a shared ECB without parallel writers |
 | Zero GC allocation in runtime systems (`[BurstCompile]`) | Allocating `class`, `string`, or managed collections inside systems |
-
+| `UnityObjectRef<T>` in an unmanaged struct | `class` components (deprecated); `GetComponentObject`, `AddComponentObject`, `SystemAPI.ManagedAPI` (compile errors) |

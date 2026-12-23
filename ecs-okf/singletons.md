@@ -1,15 +1,18 @@
 ---
-description: Defining, initializing, baking, and querying single-instance ECS components and buffers using SystemAPI in Unity Entities 1.4+.
+description: Defining, initializing, baking, and querying single-instance ECS components and buffers using SystemAPI in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T07:30:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
 sources:
   - id: unity-entities-systemapi
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/systems-systemapi.html
-    title: Unity Entities 1.4 - SystemAPI
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-systemapi.html
+    title: Unity Entities 6.7 - SystemAPI
   - id: unity-entities-concepts-components
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/concepts-components.html
-    title: Unity Entities 1.4 - Components Concept
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/concepts-components.html
+    title: Unity Entities 6.7 - Components Concept
 status: stable
 tags:
   - dots
@@ -188,7 +191,8 @@ events.Add(new GlobalEventMessage { EventType = 1, Timestamp = (float)SystemAPI.
 
 - Component Declarations & Packing: [DOTS Component Declarations](ecs-components.md)
 - Systems Lifecycle: [High-Performance Systems with ISystem](ecs-systems.md)
+- Read-Only Tables on a Singleton: [Blob Asset Data Tables Baked from ScriptableObjects](./blob-assets-data-tables.md)
 - Subscene Baking: [Baking & Authoring](baking.md)
 
-[^unity-entities-concepts-components]: Unity Entities 1.4 - Components Concept
-[^unity-entities-systemapi]: Unity Entities 1.4 - SystemAPI
+[^unity-entities-concepts-components]: Unity Entities 6.7 - Components Concept
+[^unity-entities-systemapi]: Unity Entities 6.7 - SystemAPI

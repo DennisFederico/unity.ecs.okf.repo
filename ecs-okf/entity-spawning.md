@@ -1,21 +1,26 @@
 ---
-description: High-performance entity spawning via baked prefabs, batch instantiation with NativeArray, code-defined EntityArchetypes, and query filtering in Unity 6.6 / Entities 1.4+.
+description: High-performance entity spawning via baked prefabs, batch instantiation with NativeArray, code-defined EntityArchetypes, and query filtering in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-07T15:00:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
   - at: 2026-12-03T14:26:00Z
     by: reviewer/claude
 sources:
   - id: unity-entities-prefab-instantiation
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/ecs-workflow-example-prefab-instantiation.html
-    title: Unity Entities 1.4 - Prefab Instantiation Workflow
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/ecs-workflow-example-prefab-instantiation.html
+    title: Unity Entities 6.7 - Prefab Instantiation Workflow
   - id: unity-entities-create
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/entities-create.html
-    title: Unity Entities 1.4 - Creating Entities
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/concepts-entities.html
+    title: Unity Entities 6.7 - Creating Entities
   - id: unity-entities-baking-prefabs
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/baking-prefabs.html
-    title: Unity Entities 1.4 - Baking Prefabs
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/baking-prefabs.html
+    title: Unity Entities 6.7 - Baking Prefabs
+  - id: unity-entities-ecb
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-entity-command-buffers.html
+    title: Unity Entities 6.7 - Entity Command Buffers
 status: stable
 tags:
   - dots
@@ -119,7 +124,7 @@ public partial struct AsteroidSpawnerSystem : ISystem
             {
                 spawner.ValueRW.Cooldown = spawner.ValueRO.SpawnInterval;
 
-                // 1. Instant allocation into the exact prefab chunk archetype
+                // 1. Returns a valid Entity; playback creates it in the prefab's archetype
                 Entity spawned = ecb.Instantiate(spawner.ValueRO.Prefab);
 
                 // 2. Configure per-instance state
@@ -143,7 +148,7 @@ public void SpawnWave(ref SystemState state, Entity prefab, int spawnCount)
     var ecbSingleton = SystemAPI.GetSingleton<BeginSimulationEntityCommandBufferSystem.Singleton>();
     var ecb = ecbSingleton.CreateCommandBuffer(state.WorldUnmanaged);
 
-    // Allocate temporary container for deferred placeholders
+    // Receives the entities; they are valid now, but have no components until playback
     var spawnedEntities = new NativeArray<Entity>(spawnCount, Allocator.Temp);
 
     // Batch instantiate all entities in one call
@@ -159,6 +164,9 @@ public void SpawnWave(ref SystemState state, Entity prefab, int spawnCount)
     spawnedEntities.Dispose();
 }
 ```
+
+> [!NOTE]
+> **Entities Are Valid at Record Time (6.6+):** `ecb.Instantiate` and `ecb.CreateEntity` return allocated entities, not placeholders. You can store them in components or native containers before playback, but you cannot read or query them until the buffer plays back. Only the root entity is allocated at record time; `LinkedEntityGroup` children are allocated at playback.[^unity-entities-ecb] See [EntityCommandBuffer Best Practices](./ecb-best-practices.md).
 
 ---
 
@@ -212,7 +220,7 @@ EntityQuery prefabQuery = SystemAPI.QueryBuilder()
 ```
 
 > [!WARNING]
-> **`EntityManager.GetAllEntities()` Includes `Prefab` and `Disabled` Entities (and Forces a Sync Point):** Unlike `EntityQuery` (which excludes `Prefab` and `Disabled` by default), `EntityManager.GetAllEntities(Allocator.Temp)` (`GetAllEntitiesOptions.Default`) returns all normal entities matching `UniversalQuery` — including baked **`Prefab`** entities (and their `LinkedEntityGroup` children) plus **`Disabled`** entities, while excluding system and chunk meta entities unless `IncludeSystems` or `IncludeMeta` are passed (*Verified on `com.unity.entities 6.6.0`*). Iterating `GetAllEntities()` unguarded inflates entity/pool counts, and writing to a `Prefab` entity alters every future `Instantiate()` of it. Because `GetAllEntities()` is also a **main-thread sync point**, use it strictly for debug, test, or CLI probes — never per frame in gameplay.
+> **`EntityManager.GetAllEntities()` Includes `Prefab` and `Disabled` Entities (and Forces a Sync Point):** Unlike `EntityQuery` (which excludes `Prefab` and `Disabled` by default), `EntityManager.GetAllEntities(Allocator.Temp)` (`GetAllEntitiesOptions.Default`) returns all normal entities matching `UniversalQuery` — including baked **`Prefab`** entities (and their `LinkedEntityGroup` children) plus **`Disabled`** entities, while excluding system and chunk meta entities unless `IncludeSystems` or `IncludeMeta` are passed (*Verified on `com.unity.entities 6.7.0`*). Iterating `GetAllEntities()` unguarded inflates entity/pool counts, and writing to a `Prefab` entity alters every future `Instantiate()` of it. Because `GetAllEntities()` is also a **main-thread sync point**, use it strictly for debug, test, or CLI probes — never per frame in gameplay.
 
 ```csharp
 // Preferred: EntityQuery excludes Prefab/Disabled by default; IgnoreComponentEnabledState includes parked pool entries
@@ -260,6 +268,7 @@ foreach (Entity e in allEntities)
 - Deterministic Seeding: [Working with Random in ECS](./random-in-ecs.md)
 - Testing & Smoke Checks: [ECS Unit & PlayMode Smoke Testing](./ecs-testing.md)
 
-[^unity-entities-prefab-instantiation]: Unity Entities 1.4 - Prefab Instantiation Workflow
-[^unity-entities-create]: Unity Entities 1.4 - Creating Entities
-[^unity-entities-baking-prefabs]: Unity Entities 1.4 - Baking Prefabs
+[^unity-entities-prefab-instantiation]: Unity Entities 6.7 - Prefab Instantiation Workflow
+[^unity-entities-create]: Unity Entities 6.7 - Creating Entities
+[^unity-entities-baking-prefabs]: Unity Entities 6.7 - Baking Prefabs
+[^unity-entities-ecb]: Unity Entities 6.7 - Entity Command Buffers

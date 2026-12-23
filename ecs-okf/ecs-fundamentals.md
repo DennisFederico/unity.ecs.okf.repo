@@ -1,12 +1,18 @@
 ---
-description: Core data-oriented architecture concepts (Entities, Components, Systems, Archetypes, Chunks) and unmanaged memory layout in Unity Entities 1.4+.
+description: Core data-oriented architecture concepts (Entities, Components, Systems, Archetypes, Chunks) and unmanaged memory layout in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-04T22:30:00Z
   by: curator/antigravity
+verified:
+  - at: 2026-12-23T12:00:00Z
+    by: curator/claude
 sources:
   - id: unity-entities-concepts
-    resource: https://docs.unity3d.com/Packages/com.unity.entities@1.4/manual/concepts-overview.html
-    title: Unity Entities 1.4 - Concepts Overview
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/concepts-intro.html
+    title: Unity Entities 6.7 - Concepts Overview
+  - id: unity-entities-chunk-allocations
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/performance-chunk-allocations.html
+    title: Unity Entities 6.7 - Manage Chunk Allocations
 status: stable
 tags:
   - dots
@@ -29,7 +35,7 @@ Unity's Data-Oriented Technology Stack (DOTS) organizes gameplay state into cont
 | **Component** | Pure, unmanaged `struct` implementing `IComponentData`. | Contains state data only (blittable types, no managed class references). |
 | **System** | Execution logic (`ISystem` struct with `[BurstCompile]`). | Queries components and transforms data in linear, vectorized loops. |
 | **Archetype** | A unique combination of component types possessed by an entity. | Managed automatically by the `EntityManager`. |
-| **Chunk** | A 16KB native memory block storing parallel arrays of components for an archetype. | Cache-friendly storage. Fits hundreds of entities per chunk for linear CPU prefetching. |
+| **Chunk** | A 16KB native memory block storing parallel arrays of components for an archetype. | Cache-friendly storage. Holds **at most 128 entities**, or fewer when the components are large.[^unity-entities-chunk-allocations] |
 | **World** | Container holding an `EntityManager`, archetypes, chunks, and system groups. | Systems execute within their assigned World pipeline. |
 
 ## Memory Architecture
@@ -90,4 +96,5 @@ public partial struct MovementSystem : ISystem
 - Implement systems: [High-Performance Systems with ISystem](ecs-systems.md)
 - Manage structural changes: [Entity Command Buffers](ecb-structural.md)
 
-[^unity-entities-concepts]: Unity Entities 1.4 - Concepts Overview
+[^unity-entities-concepts]: Unity Entities 6.7 - Concepts Overview
+[^unity-entities-chunk-allocations]: Unity Entities 6.7 - Manage Chunk Allocations

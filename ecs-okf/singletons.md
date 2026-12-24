@@ -192,6 +192,7 @@ events.Add(new GlobalEventMessage { EventType = 1, Timestamp = (float)SystemAPI.
 - Component Declarations & Packing: [DOTS Component Declarations](ecs-components.md)
 - Systems Lifecycle: [High-Performance Systems with ISystem](ecs-systems.md)
 - Read-Only Tables on a Singleton: [Blob Asset Data Tables Baked from ScriptableObjects](./blob-assets-data-tables.md)
+- Several Players in One World: [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)
 - Subscene Baking: [Baking & Authoring](baking.md)
 
 [^unity-entities-concepts-components]: Unity Entities 6.7 - Components Concept

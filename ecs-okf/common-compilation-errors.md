@@ -4,6 +4,8 @@ generated:
   at: 2026-09-08T00:10:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-24T16:31:40Z
+    by: curator/claude
   - at: 2026-12-23T17:39:41Z
     by: curator/claude
   - at: 2026-12-23T12:00:00Z
@@ -56,7 +58,7 @@ Because Unity Entities relies heavily on compile-time C# Roslyn Source Generator
 
 ## 1. Canonical Namespace Reference Map (CS0246)
 
-The most frequent compile-time failure for AI developer agents is `CS0246: The type or namespace name 'X' could not be found`. A wrong name below an existing namespace, such as `Unity`, gives `CS0234` instead.
+The most frequent compile-time failure for AI developer agents is `CS0246: The type or namespace name 'X' could not be found`. A wrong or missing name below a namespace that exists gives `CS0234` instead. If `CS0234` appears on a correct `using` line, the `.asmdef` does not reference the assembly that declares the namespace.
 
 > [!CAUTION]
 > **Prevent Cascading Hallucinations**: When encountering `CS0246`, never attempt to replace DOTS native types with managed approximations (e.g., substituting `Vector3` for `float3`, or `List<T>` for `DynamicBuffer<T>`). Simply verify and add the missing `using` directive at the top of the file:
@@ -75,7 +77,7 @@ The most frequent compile-time failure for AI developer agents is `CS0246: The t
 | `TextMeshProUGUI` | `using TMPro;` | uGUI text |
 | `SceneSystem`, `SubScene`, `SubSceneReference` | `using Unity.Scenes;` | Scene Streaming |
 | `EntitySceneReference` | `using Unity.Entities.Serialization;` | Scene References |
-| Netcode for Entities types | `using Unity.Netcode;` (was `Unity.NetCode` before 7.x)[^unity-netcode-upgrade-guide] | Netcode |
+| Netcode for Entities types | `using Unity.Netcode;` (was `Unity.NetCode` before 7.x)[^unity-netcode-upgrade-guide] | Netcode. The assembly kept its old name: reference `Unity.NetCode` in the `.asmdef` |
 
 > [!NOTE]
 > If `CS0246` names `IAspect`, the `using` directive is not the problem: the type was removed (see section 3).
@@ -120,7 +122,13 @@ Most training data and older samples use these APIs. They do not compile on Unit
 | `SubScene` as a component on a scene or section entity | `CS0619` from `GetComponentObject<SubScene>`; **no error** from `HasComponent<SubScene>` or `.WithAll<SubScene>()`, which no longer match | `SubSceneReference`; read `.SubScene.Value` on the main thread[^unity-upgrade-guide-67] (see [Scene Architecture](./ecs-scene-architecture.md)). |
 | `SubScene.HierarchyColor` | `CS0619` | Remove it. If your own code needs the value, declare a `Color` field of your own. |
 | `InstanceID`-based APIs | Compile error | The `EntityId` overloads. `EntityId` is 64-bit: do not store it in an `int`. |
-| `using Unity.NetCode;` | `CS0234` | `using Unity.Netcode;`[^unity-netcode-upgrade-guide] |
+| Netcode for Entities types through `using Unity.NetCode;` | `CS0246` (types) or `CS0103` (static calls such as `ClientServerBootstrap.ServerWorld`); `CS0619` for renamed types such as `NetCodeConfig`. **No error on the `using` line itself** | `using Unity.Netcode;`[^unity-netcode-upgrade-guide] (see the note below) |
+
+> [!NOTE]
+> **`Unity.NetCode` against `Unity.Netcode`** (*Verified on `com.unity.netcode 7.2.0`*):
+> * The **namespace** is `Unity.Netcode`. The old namespace `Unity.NetCode` still exists, but holds only obsolete stubs, so `using Unity.NetCode;` compiles and the errors appear where the types are used.
+> * The **assembly** is still `Unity.NetCode`, with a capital C. Do not "correct" it in an `.asmdef`.
+> * `CS0234` on either `using` line means that the `.asmdef` has no reference to `Unity.NetCode`. A fully qualified old name (`Unity.NetCode.GhostOwner`) also gives `CS0234`.
 
 These still compile, with an obsolete warning (`CS0618`): `[WriteGroup]`, `EntityQueryOptions.FilterWriteGroup`, `TypeManager.GetWriteGroups` / `GetWriteGroupTypes`, and `ComponentLookup.GetRefRWOptional` / `GetRefROOptional` (see [Entity Queries & Filtering](./entity-queries.md)).
 
@@ -268,6 +276,7 @@ The Burst compiler translates .NET bytecode into highly optimized native machine
 - Input Bridge Naming: [Unity Input System in DOTS](unity-input-system.md)
 - Mathematics & Random: [Working with Random in ECS](random-in-ecs.md)
 - Companion Bridging: [Hybrid ECS & Companion GameObjects](hybrid-ecs.md)
+- Netcode Worlds: [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)
 - Performance & SIMD: [Unity Platform & Burst Optimization](unity-platform-optimization.md)
 
 [^unity-entities-source-generator]: Unity Entities 6.7 - SystemAPI & Source Generation

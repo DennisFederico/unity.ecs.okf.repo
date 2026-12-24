@@ -1,9 +1,11 @@
 ---
-description: Playbook for adapting third-party Asset Store prefabs, meshes, colliders, materials, and ParticleSystem VFX into clean Unity 6.7 LTS / Entities 6.7 authoring prefabs without mutating vendor folders.
+description: Playbook for adapting third-party Asset Store prefabs, meshes, colliders, materials, ParticleSystem VFX, animation packages, and vendor code into clean Unity 6.7 LTS / Entities 6.7 authoring prefabs without mutating vendor folders.
 generated:
   at: 2026-12-03T11:00:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-24T16:31:40Z
+    by: curator/claude
   - at: 2026-12-23T12:00:00Z
     by: curator/claude
   - at: 2026-12-03T11:18:00Z
@@ -27,6 +29,9 @@ sources:
   - id: unity-pipeline-prefabs
     resource: https://docs.unity3d.com/Packages/com.unity.pipeline@1.2/manual/commands/prefabs.html
     title: Unity Pipeline 1.2 - Prefab Commands
+  - id: unity-player-build-interface
+    resource: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/Build.Player.PlayerBuildInterface.CompilePlayerScripts.html
+    title: Unity 6.7 Scripting API - PlayerBuildInterface.CompilePlayerScripts
 status: stable
 tags:
   - dots
@@ -90,7 +95,7 @@ Third-party render prefabs routinely ship with raw, non-convex `MeshCollider` co
   * **Without a `Rigidbody`**, `GetPrimaryBody` attaches child colliders to the topmost ancestor marked `Static` / `StaticOptimizeEntity` (compounding onto a static root), or — on a non-static root — onto the **topmost enabled collider's own GameObject** (`Visual` child entity instead of your root gameplay entity).
   * Keep the gameplay collider on the **identity-scale authoring root** (`Scale = 1`) so collider dimensions map directly to gameplay units without baking a calibrated `Visual` child's scale into the collider geometry blob.
   * *Exception:* Intentional multi-shape `CompoundCollider` rigs where dedicated collider child GameObjects sit under a root `Rigidbody` / `PhysicsBodyAuthoring` (or static root).[^unity-physics-compounds]
-* **Mesh `Read/Write Enabled` Requirement (Non-SubScene Baking Only):** Edit-time SubScene / `AssetImportWorker` baking does **not** require `Read/Write Enabled` on the source `Mesh` (*Verified on `com.unity.physics 6.7.0`*). `Read/Write Enabled` on the Model Importer is required **only** when converting or constructing a `MeshCollider` **outside a SubScene** (e.g., runtime conversion, loose GameObject baking in test worlds, or runtime `Mesh.AcquireReadOnlyMeshData`).
+* **Collider Mesh `Read/Write Enabled` Requirement (Non-SubScene Baking Only):** Edit-time SubScene / `AssetImportWorker` baking does **not** require `Read/Write Enabled` on the source `Mesh` (*Verified on `com.unity.physics 6.7.0`*). `Read/Write Enabled` on the Model Importer is required **only** when converting or constructing a `MeshCollider` **outside a SubScene** (e.g., runtime conversion, loose GameObject baking in test worlds, or runtime `Mesh.AcquireReadOnlyMeshData`). Skinned meshes for GPU deformation packages have a different rule: see [section 6](#6-animation-packages--baked-meshes).
 * **Shape Cost Rule:** Concave `Mesh` colliders are the most computationally expensive collision shape; reserve them for static or kinematic geometry and prefer primitive shapes or `ConvexHull` for dynamic moving entities.[^unity-physics-custom-shapes]
 
 ---
@@ -121,11 +126,58 @@ Third-party VFX prefabs frequently bundle multiple nested emitters (e.g., a loop
 
 ---
 
-## 6. Cross-References
+## 6. Animation Packages & Baked Meshes
+
+Animation packages for ECS either deform the vendor's skinned mesh on the GPU or bake it into a new asset (vertex animation texture, matrix texture). Both can fail with nothing visible on screen:
+
+* **Skinned Meshes Need `Read/Write Enabled` for GPU Deformation:** Since Unity 6.6, a vertex buffer cannot be recreated for raw access without CPU-side mesh data, so packages that deform meshes in a compute shader need readable meshes. Rukhanka 2 logs `Mesh (...) is not readable and cannot be deformed` and the character stays invisible (*Verified on `com.rukhanka.animation 2.10.0`*). Turn the flag on for a **project-owned copy** of the mesh, not in the vendor's import settings. It costs a second copy of the mesh in memory.
+* **Check That a Baked Mesh Has Triangles:** A baker can save a mesh with vertices but no triangles and report no error. Check every baked mesh once. `GetIndexCount` also works on non-readable meshes, unlike `mesh.triangles`:
+  ```csharp
+  // Editor script or `unity command script eval --file`; `path` is the baked mesh asset
+  var mesh = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Mesh>(path);
+  long indices = 0;
+  for (int i = 0; i < mesh.subMeshCount; i++) indices += mesh.GetIndexCount(i);
+  if (indices == 0) throw new System.Exception(path + " has no triangles: it renders nothing.");
+  ```
+* **Check the Baked LOD Cutoff:** A baked cutoff that suits a close camera can hide the character completely from a top-down or distant camera.
+
+---
+
+## 7. Vendor Code: Player Compile & Sample Systems
+
+* **Compile the Scripts for the Player, Not Only for the Editor:** `unity recompile` compiles for the Editor, where `UnityEditor` and `Baker<T>` always resolve. A vendor script that uses them in a runtime assembly without `#if UNITY_EDITOR` passes that check and breaks the first build. After you import a package, compile the player scripts once:[^unity-player-build-interface]
+  ```csharp
+  // AgentScripts/CompilePlayer.cs, outside Assets/. Run it with:
+  // unity command script eval --file AgentScripts/CompilePlayer.cs --timeout 600
+  using UnityEditor;
+  using UnityEditor.Build.Player;
+
+  var target = EditorUserBuildSettings.activeBuildTarget;
+  var settings = new ScriptCompilationSettings
+  {
+      target = target,
+      group = BuildPipeline.GetBuildTargetGroup(target),
+  };
+  const string output = "Temp/agent-scratch/player-scripts";
+  System.IO.Directory.CreateDirectory(output); // a missing folder opens a dialog
+  var result = PlayerBuildInterface.CompilePlayerScripts(settings, output);
+  int count = result.assemblies?.Count ?? 0;
+  result.typeDB?.Dispose();
+  if (count == 0) throw new System.Exception("Player script compile failed for " + target + ". Read the errors in the console.");
+  return target + ": " + count + " player assemblies compiled";
+  ```
+  Exit `0` means that the scripts compile for the active build target; exit `6` means that they do not, and `unity command console get --level error` lists the diagnostics (*Verified on Unity 6000.7.1f1 with `com.unity.pipeline 1.2.0`*). It covers C# only: shaders, code stripping, and IL2CPP still need a real build.
+* **Sample Systems Run in Your Scenes:** Systems from an imported vendor sample are created in every matching World and can attach themselves to your entities. Import samples only while you need them, or set `state.Enabled = false` for them from a project-owned system.
+* **Vendor Systems and Netcode Worlds:** With Netcode for Entities installed, a vendor system can switch itself off in the default `HostWorld`, or not register in a plain local world (see [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)).
+
+---
+
+## 8. Cross-References
 
 - Authoring & Baking Rules: [Authoring & Baking](./baking.md)
 - Managed VFX Pooling Bridge: [Hybrid ECS & Companion GameObjects](./hybrid-ecs.md)
 - ECS Scene Assembly & Visual Capture: [Agentic ECS Scene Assembly](./agentic-ecs-scene-assembly.md)
+- Vendor Systems in Netcode Projects: [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)
 - Main Scene vs. SubScene Boundaries: [DOTS/ECS Scene Architecture & Subscenes](./ecs-scene-architecture.md)
 
 [^unity-physics-built-in]: Unity Physics - Authoring Using Built-In Physics Components
@@ -134,3 +186,4 @@ Third-party VFX prefabs frequently bundle multiple nested emitters (e.g., a loop
 [^unity-entities-graphics-dots-instancing]: Entities Graphics - DOTS Instancing Shaders
 [^unity-entities-graphics-known-issues]: Entities Graphics - Known Issues (Companion ParticleSystem)
 [^unity-pipeline-prefabs]: Unity Pipeline 1.2 - Prefab Commands
+[^unity-player-build-interface]: Unity 6.7 Scripting API - PlayerBuildInterface.CompilePlayerScripts

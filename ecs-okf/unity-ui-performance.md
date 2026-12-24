@@ -4,6 +4,8 @@ generated:
   at: 2026-09-07T23:40:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-24T16:31:40Z
+    by: curator/claude
   - at: 2026-12-23T12:00:00Z
     by: curator/claude
 sources:
@@ -48,7 +50,7 @@ Production games divide UI into two distinct architectural patterns:
 
 | UI Topology | Target Elements | Recommended Paradigm | Primary Challenge |
 | :--- | :--- | :--- | :--- |
-| **Central Game HUD** | Screen-space health, score, ammo, cooldown timers, minimaps. | `SystemBase` querying singletons in `PresentationSystemGroup`. | Avoiding per-frame string allocations and unnecessary canvas redraws. |
+| **Central Game HUD** | Screen-space health, score, ammo, cooldown timers, minimaps. | `SystemBase` reading the player entity and true singletons in `PresentationSystemGroup`. | Avoiding per-frame string allocations and unnecessary canvas redraws. |
 | **Per-Entity In-World UI** | World-space overhead health bars, enemy nameplates, floating damage numbers. | Companion pattern using `UnityObjectRef<T>` components. | Preventing hundreds of independent canvas rebuilds and transform churn. |
 
 ---
@@ -100,8 +102,8 @@ public partial class PlayerHUDBridgeSystem : SystemBase
 
     protected override void OnCreate()
     {
-        RequireForUpdate<PlayerTag>();
-        RequireForUpdate<Health>();
+        // Health is not a singleton: enemies have it too. Match the player entity instead.
+        RequireForUpdate(SystemAPI.QueryBuilder().WithAll<PlayerTag, Health>().Build());
         RequireForUpdate<Score>();
     }
 
@@ -115,7 +117,9 @@ public partial class PlayerHUDBridgeSystem : SystemBase
     {
         if (_healthBar == null) return;
 
-        var health = SystemAPI.GetSingleton<Health>();
+        // The tag is the singleton, not the shared Health component
+        Entity player = SystemAPI.GetSingletonEntity<PlayerTag>();
+        var health = SystemAPI.GetComponent<Health>(player);
         var score = SystemAPI.GetSingleton<Score>();
 
         // Numerical update (zero string allocation) strictly on value change
@@ -169,13 +173,20 @@ public partial class GameHUDCanvasSystem : SystemBase
     private float _lastHealth = -1f;
     private int _lastScore = -1;
 
+    protected override void OnCreate()
+    {
+        RequireForUpdate(SystemAPI.QueryBuilder().WithAll<PlayerTag, Health>().Build());
+        RequireForUpdate<Score>();
+    }
+
     public void RegisterView(GameHUDCanvasView view) => _view = view;
 
     protected override void OnUpdate()
     {
         if (_view == null) return;
 
-        var health = SystemAPI.GetSingleton<Health>();
+        Entity player = SystemAPI.GetSingletonEntity<PlayerTag>();
+        var health = SystemAPI.GetComponent<Health>(player);
         var score = SystemAPI.GetSingleton<Score>();
 
         if (health.Current != _lastHealth)
@@ -192,6 +203,9 @@ public partial class GameHUDCanvasSystem : SystemBase
     }
 }
 ```
+
+> [!WARNING]
+> **`GetSingleton<Health>()` works only until a second entity has `Health`.** It then throws an `InvalidOperationException`, usually when the first enemy spawns. Use `GetSingleton<T>` only for components that exist once by design, such as `Score`. For the player's own data, get the entity from its unique tag. In a multiplayer game several entities can have `PlayerTag`: select the local one (see [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)).
 
 ---
 
@@ -281,6 +295,7 @@ In uGUI, modifying *any* graphic element (Image, Text) marks the entire parent C
 * **Architecture**:
   * *Prefer*: `SystemBase` running in `PresentationSystemGroup` for all UI streaming bridges.
   * *Prefer*: `UnityObjectRef<Slider>` companion components for individual overhead health bars.
+  * *Avoid*: `GetSingleton<T>` for a component that other entities can also have, such as `Health`.
 * **Dirty Checking**:
   * *Prefer*: Caching previous values and only mutating UI element properties when data actually changes.
 * **UI Toolkit**:

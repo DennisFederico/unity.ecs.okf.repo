@@ -19,6 +19,7 @@
 * [High-Performance Systems with ISystem](./ecs-systems.md) - Architectural rules, lifecycle callbacks (OnCreate, OnUpdate, OnDestroy), scheduling, update ordering, and Burst compilation for unmanaged ISystem structs in Unity 6.7 LTS / Entities 6.7.
 * [Hybrid ECS & Companion GameObjects](./hybrid-ecs.md) - Patterns for bridging pure unmanaged DOTS/ECS with managed GameObjects, Particle Systems, Audio, and UI using SystemBase, UnityObjectRef, and cleanup lifecycles in Unity 6.7 LTS / Entities 6.7.
 * [Jobs & Native Collections](./jobs-native-collections.md) - Multithreaded execution using IJobEntity and IJobParallelFor, NativeContainer lifecycles, and thread-safe parallel writers in Unity 6.7 LTS / Entities 6.7.
+* [Netcode Worlds & the Default HostWorld](./netcode-worlds.md) - Which worlds Netcode for Entities 7 creates by default, how the single HostWorld is server and client at once, and how to keep your own and vendor systems running in it, in Unity 6.7 LTS / Entities 6.7.
 * [Querying Component Combinations (Aspects Migration)](./aspects.md) - Idiomatic patterns for accessing multi-component entities directly via SystemAPI.Query and IJobEntity in Unity 6.7 LTS / Entities 6.7, where IAspect, Entities.ForEach, and Job.WithCode have been removed.
 * [Singleton Components](./singletons.md) - Defining, initializing, baking, and querying single-instance ECS components and buffers using SystemAPI in Unity 6.7 LTS / Entities 6.7.
 * [UI Performance & DOTS Data Streaming](./unity-ui-performance.md) - High-performance UI streaming from ECS to UI Toolkit and uGUI, companion overhead health bars via UnityObjectRef, zero-allocation dirty checking, and canvas rebuild mitigation in Unity 6.7 LTS / Entities 6.7.
@@ -32,7 +33,7 @@
 * [Agentic ECS Scene Assembly](./agentic-ecs-scene-assembly.md) - Ground-up DOTS/ECS scene and SubScene assembly playbook for Unity 6.7 LTS / Entities 6.7 using native com.unity.pipeline 1.2+ commands, ECS-only script eval steps, placement checks, and Play Mode baking verification.
 * [Agentic Scene Assembly](./agentic-scene-assembly.md) - Standard Unity 6.7 LTS scene creation and hierarchy assembly protocol using official Unity CLI and com.unity.pipeline 1.2+ commands, with zero disposable Editor scripts and human visual handoff.
 * [ECS Unit & PlayMode Smoke Testing](./ecs-testing.md) - Playbook for headless EditMode ECS unit testing and deterministic PlayMode scene-boot smoke testing in Unity 6.7 LTS / Entities 6.7 using NUnit, isolated Worlds, manual ECB playback, and Unity CLI test execution.
-* [Third-Party Asset Intake for DOTS](./third-party-asset-intake.md) - Playbook for adapting third-party Asset Store prefabs, meshes, colliders, materials, and ParticleSystem VFX into clean Unity 6.7 LTS / Entities 6.7 authoring prefabs without mutating vendor folders.
+* [Third-Party Asset Intake for DOTS](./third-party-asset-intake.md) - Playbook for adapting third-party Asset Store prefabs, meshes, colliders, materials, ParticleSystem VFX, animation packages, and vendor code into clean Unity 6.7 LTS / Entities 6.7 authoring prefabs without mutating vendor folders.
 
 ## Troubleshooting Guide
 

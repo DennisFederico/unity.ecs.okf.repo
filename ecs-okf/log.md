@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-24
+
+### Created Netcode Worlds & the Default HostWorld
+- Added `ecs-okf/netcode-worlds.md`: the default worlds of Netcode for Entities 7, server and client role checks in a `HostWorld`, vendor systems that switch themselves off there, and `DefaultGameObjectInjectionWorld` in binary-worlds mode.
+- Registered in `index.md`; linked from `common-compilation-errors.md`, `third-party-asset-intake.md`, `unity-ui-performance.md`, `ecs-systems.md`, and `singletons.md`.
+
+### Updated Common Compilation & Burst Errors (`Unity.NetCode`)
+- Reverted the 2026-12-23 change to `CS0234`. `using Unity.NetCode;` itself compiles, because the package keeps obsolete stubs in the old namespace; old type names fail with `CS0246`, `CS0103`, or `CS0619`. Checked with the C# compiler against `com.unity.netcode 7.2.0`.
+- Added that the assembly is still named `Unity.NetCode`, and that `CS0234` on a `using` line points to a missing `.asmdef` reference.
+
+### Updated Third-Party Asset Intake for DOTS
+- Added section 6 (readable skinned meshes for GPU deformation, baked meshes without triangles, LOD cutoff) and section 7 (player script compile, vendor sample systems, netcode worlds).
+
+### Updated UI Performance & DOTS Data Streaming
+- The HUD examples read `Health` from the player entity instead of `GetSingleton<Health>()`, which throws as soon as a second entity has `Health`.
+
 ## 2026-12-23
 
 ### Updated Common Compilation & Burst Errors (`CS0234`)

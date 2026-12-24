@@ -198,6 +198,7 @@ public partial struct MoveParallelJob : IJobEntity
 - Parallel Jobs: [Jobs & Native Collections](jobs-native-collections.md)
 - Structural Commands: [Entity Command Buffers](ecb-structural.md)
 - Fixed Tick & Commands: [Fixed Tick and Command-Driven Input](./ecs-fixed-step-and-commands.md)
+- Worlds in Netcode Projects: [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)
 - Managed Bridging: [Hybrid ECS & Managed Bridges](hybrid-ecs.md)
 
 [^unity-entities-isystem]: Unity Entities 6.7 - ISystem Overview

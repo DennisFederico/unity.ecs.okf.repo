@@ -4,6 +4,8 @@ generated:
   at: 2026-12-03T11:00:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-27T18:00:00Z
+    by: curator/claude
   - at: 2026-12-24T16:31:40Z
     by: curator/claude
   - at: 2026-12-23T12:00:00Z
@@ -168,6 +170,7 @@ Animation packages for ECS either deform the vendor's skinned mesh on the GPU or
   ```
   Exit `0` means that the scripts compile for the active build target; exit `6` means that they do not, and `unity command console get --level error` lists the diagnostics (*Verified on Unity 6000.7.1f1 with `com.unity.pipeline 1.2.0`*). It covers C# only: shaders, code stripping, and IL2CPP still need a real build.
 * **Sample Systems Run in Your Scenes:** Systems from an imported vendor sample are created in every matching World and can attach themselves to your entities. Import samples only while you need them, or set `state.Enabled = false` for them from a project-owned system.
+* **Samples Can Bring Their Own Bootstrap:** Only one `ICustomBootstrap` runs. A bootstrap in an imported sample can replace yours in player builds, although yours runs in the Editor (see [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)). Search each imported sample for `ICustomBootstrap` and `ClientServerBootstrap`.
 * **Vendor Systems and Netcode Worlds:** With Netcode for Entities installed, a vendor system can switch itself off in the default `HostWorld`, or not register in a plain local world (see [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)).
 
 ---

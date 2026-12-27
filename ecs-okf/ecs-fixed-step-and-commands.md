@@ -1,8 +1,11 @@
 ---
-description: Running simulation on a fixed tick in FixedStepSimulationSystemGroup, driven only by unmanaged command components, so that input is not lost or applied twice, in Unity 6.7 LTS / Entities 6.7. The mapping to Netcode for Entities is not yet confirmed.
+description: Running simulation on a fixed tick in FixedStepSimulationSystemGroup, driven only by unmanaged command components, so that input is not lost or applied twice, with smooth rendering between ticks and the mapping to Netcode for Entities 7, in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-12-23T12:00:00Z
   by: curator/claude
+verified:
+  - at: 2026-12-27T18:00:00Z
+    by: curator/claude
 sources:
   - id: unity-entities-time
     resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/systems-time.html
@@ -22,7 +25,19 @@ sources:
   - id: unity-physics-pipeline
     resource: https://docs.unity3d.com/Packages/com.unity.physics@6.7/manual/physics-pipeline.html
     title: Unity Physics 6.7 - The Physics Simulation Pipeline
-status: draft
+  - id: unity-entities-transform-flags
+    resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/manual/transforms-usage-flags.html
+    title: Unity Entities 6.7 - Transform Usage Flags
+  - id: unity-netcode-commands
+    resource: https://docs.unity3d.com/Packages/com.unity.netcode@7.2/manual/command-stream.html
+    title: Netcode for Entities 7.2 - Command Stream
+  - id: unity-netcode-prediction
+    resource: https://docs.unity3d.com/Packages/com.unity.netcode@7.2/manual/intro-to-prediction.html
+    title: Netcode for Entities 7.2 - Introduction to Prediction
+  - id: unity-netcode-physics
+    resource: https://docs.unity3d.com/Packages/com.unity.netcode@7.2/manual/physics.html
+    title: Netcode for Entities 7.2 - Physics
+status: stable
 tags:
   - dots
   - ecs
@@ -30,6 +45,7 @@ tags:
   - input
   - commands
   - determinism
+  - netcode
 title: Fixed Tick and Command-Driven Input
 type: Architecture Guide
 ---
@@ -42,8 +58,8 @@ Two rules keep a simulation repeatable and independent of the frame rate:
 
 The aim is one simulation structure for a solo game that can later receive its commands from another source, such as a replay, an AI player, or a network.
 
-> [!WARNING]
-> **Netcode part not yet confirmed.** This card documents only what Entities 6.7 supports. How these commands and this tick map to Netcode for Entities (its command types, prediction groups, and tick handling) has not been checked against Netcode 7.x. Do not assume that the code below works in a client or server world without changes.
+> [!IMPORTANT]
+> Sections 1 to 5 describe a game **without** Netcode for Entities. In a networked game the rules stay the same, but the group and the command types change; see section 7.
 
 ---
 
@@ -317,11 +333,204 @@ public partial struct ProcessBuildOrdersSystem : ISystem
 
 ## 6. Smooth Rendering
 
-Entities move only when a tick runs. If the frame rate is higher than the tick rate, the movement can look uneven. Do not move gameplay systems to the variable-rate group to correct this. Keep the previous and the current tick position in components, and interpolate a **visual** entity between them in a system that runs every frame. The simulation must never read the interpolated value.
+Entities move only when a tick runs. If the frame rate is higher than the tick rate, the movement can look uneven. Do not move gameplay systems to the variable-rate group to correct this. Remember the previous and the current tick position, and show a position between them. The simulation must never read the shown position.
+
+You can show it on a separate visual entity, or on the same entity with `PostTransformMatrix`, which changes only `LocalToWorld` and leaves `LocalTransform` to the simulation:
+
+```csharp
+using Unity.Burst;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
+
+public struct TickPose : IComponentData
+{
+    public float3 Previous;
+    public float3 Current;
+}
+
+public struct TickClock : IComponentData
+{
+    public double Time;
+    public float Step;
+}
+
+// Last in every tick: store the positions and the time of this tick
+[BurstCompile]
+[UpdateInGroup(typeof(FixedStepSimulationSystemGroup), OrderLast = true)]
+[UpdateBefore(typeof(EndFixedStepSimulationEntityCommandBufferSystem))]
+public partial struct StoreTickPoseSystem : ISystem
+{
+    [BurstCompile]
+    public void OnCreate(ref SystemState state)
+    {
+        state.EntityManager.CreateSingleton<TickClock>();
+    }
+
+    [BurstCompile]
+    public void OnUpdate(ref SystemState state)
+    {
+        ref var clock = ref SystemAPI.GetSingletonRW<TickClock>().ValueRW;
+        clock.Time = SystemAPI.Time.ElapsedTime;
+        clock.Step = SystemAPI.Time.DeltaTime;
+
+        foreach (var (pose, transform) in SystemAPI.Query<RefRW<TickPose>, RefRO<LocalTransform>>())
+        {
+            pose.ValueRW.Previous = pose.ValueRO.Current;
+            pose.ValueRW.Current = transform.ValueRO.Position;
+        }
+    }
+}
+
+// Every rendered frame: move only the picture
+[BurstCompile]
+[UpdateInGroup(typeof(SimulationSystemGroup))]
+[UpdateAfter(typeof(FixedStepSimulationSystemGroup))]
+[UpdateBefore(typeof(TransformSystemGroup))]
+public partial struct SmoothTickPoseSystem : ISystem
+{
+    [BurstCompile]
+    public void OnCreate(ref SystemState state)
+    {
+        state.RequireForUpdate<TickClock>();
+    }
+
+    [BurstCompile]
+    public void OnUpdate(ref SystemState state)
+    {
+        var clock = SystemAPI.GetSingleton<TickClock>();
+        if (clock.Step <= 0f) return; // No tick has run yet
+        float alpha = math.saturate((float)(SystemAPI.Time.ElapsedTime - clock.Time) / clock.Step);
+
+        foreach (var (matrix, transform, pose) in
+            SystemAPI.Query<RefRW<PostTransformMatrix>, RefRO<LocalTransform>, RefRO<TickPose>>())
+        {
+            float3 shown = math.lerp(pose.ValueRO.Previous, pose.ValueRO.Current, alpha);
+            matrix.ValueRW.Value = float4x4.Translate(transform.ValueRO.InverseTransformPoint(shown));
+        }
+    }
+}
+```
+
+This example is for entities without a parent and with a scale of 1, and it does not smooth the rotation. When a baker requests `PostTransformMatrix` as shown below, baking moves the whole scale into it, also a uniform one, and this example would overwrite that scale. Set `Previous` and `Current` to the start position when you spawn or teleport an entity; otherwise it slides there from the old position.
+
+**Three traps:**
+
+* **Baking removes `PostTransformMatrix`.** If a baker adds the component to an entity with uniform scale, baking removes it again, without an error (*Verified on `com.unity.entities 6.7.0`*). Request it with a flag, and baking adds and keeps it:[^unity-entities-transform-flags]
+  ```csharp
+  var entity = GetEntity(TransformUsageFlags.Dynamic | TransformUsageFlags.NonUniformScale);
+  ```
+* **Animation packages can write the same component.** Then add `[UpdateAfter(...)]` with the group of the package, so that your value is written last.
+* **With Netcode, use the network clock.** The tick and the frame clock drift apart. In a `HostWorld`, use `NetworkTime.InterpolationTickFraction` (`using Unity.Netcode.NetcodeTime;`) as `alpha`, not `ElapsedTime`.
 
 ---
 
-## 7. Best Practices & Guidelines
+## 7. The Same Rules with Netcode for Entities
+
+| Without Netcode | With Netcode for Entities 7 |
+| :--- | :--- |
+| Rules in `FixedStepSimulationSystemGroup` | Rules in `PredictedSimulationSystemGroup`[^unity-netcode-prediction] |
+| `Timestep` | `ClientServerTickRate.SimulationTickRate` (default 60) |
+| `PlayerCommand : IComponentData` | A struct that implements `IInputComponentData`[^unity-netcode-commands] |
+| `bool JumpPressed`, accumulated and cleared | `InputEvent`: call `Set()` when you collect, read `IsSet` in the tick; no clear system[^unity-netcode-commands] |
+| Bridge in `InitializationSystemGroup` | Bridge in `GhostInputSystemGroup`, for entities with `GhostOwnerIsLocal`[^unity-netcode-commands] |
+| Each tick runs once | A client can run the same tick **several times** (prediction) |
+
+```csharp
+using Unity.Burst;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Netcode;
+using Unity.Transforms;
+using UnityEngine;
+
+// On the player ghost. In its GhostAuthoringComponent, turn on "Has Owner", keep
+// "Support Auto Command Target" on, and set the default ghost mode to Owner Predicted.
+// The default mode, Interpolated, does not accept input.
+public struct PlayerNetInput : IInputComponentData
+{
+    public float2 Move;
+    public InputEvent Jump;
+}
+
+public struct PlayerMoveSpeed : IComponentData
+{
+    public float Value;
+}
+
+// Every rendered frame, on the computer of the player
+[UpdateInGroup(typeof(GhostInputSystemGroup))]
+public partial class GatherPlayerInputSystem : SystemBase
+{
+    private InputSystem_Actions _actions;
+
+    protected override void OnCreate()
+    {
+        _actions = new InputSystem_Actions();
+        _actions.Enable();
+        RequireForUpdate<PlayerNetInput>();
+    }
+
+    protected override void OnUpdate()
+    {
+        Vector2 move = _actions.Player.Move.ReadValue<Vector2>();
+        bool jumpPressed = _actions.Player.Jump.WasPressedThisFrame();
+
+        foreach (var input in SystemAPI.Query<RefRW<PlayerNetInput>>().WithAll<GhostOwnerIsLocal>())
+        {
+            input.ValueRW = default; // Netcode keeps an event until a tick has used it
+            input.ValueRW.Move = move;
+            if (jumpPressed) input.ValueRW.Jump.Set();
+        }
+    }
+
+    protected override void OnDestroy()
+    {
+        _actions.Disable();
+        _actions.Dispose();
+    }
+}
+
+// Every network tick, on the server and on the predicting client
+[BurstCompile]
+[UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
+public partial struct PredictedPlayerMoveSystem : ISystem
+{
+    [BurstCompile]
+    public void OnUpdate(ref SystemState state)
+    {
+        float dt = SystemAPI.Time.DeltaTime; // The length of the network tick
+
+        foreach (var (transform, speed, input) in
+            SystemAPI.Query<RefRW<LocalTransform>, RefRO<PlayerMoveSpeed>, RefRO<PlayerNetInput>>()
+                .WithAll<Simulate>()) // Only entities that this prediction step may change
+        {
+            float2 step = input.ValueRO.Move * speed.ValueRO.Value * dt;
+            transform.ValueRW.Position += new float3(step.x, 0f, step.y);
+
+            if (input.ValueRO.Jump.IsSet)
+            {
+                // Start the jump
+            }
+        }
+    }
+}
+```
+
+* **Set the owner.** The server must write the `NetworkId` of the player into the `GhostOwner` of the spawned ghost; otherwise no input arrives.[^unity-netcode-commands]
+* **Filter with `Simulate`.** On a client, the prediction group runs older ticks again after each correction from the server. Without the filter, entities that need no correction move twice.
+* **Orders** (build, buy) can use the same input component: an `InputEvent` together with the order data. The server checks every order, because a client can send anything.
+* **Tick length**: By default a slow frame merges ticks into a longer one. [Netcode Worlds & the Default HostWorld](./netcode-worlds.md) shows how to keep them equally long.
+
+### FixedStepSimulationSystemGroup is not the network tick
+With Netcode installed, `FixedStepSimulationSystemGroup` still runs, but on its **own clock** (1/60 s by default). It is not synchronized with the network tick, and a client does not run it again during prediction. Setting `Timestep` to the length of the network tick does not connect the two clocks (*Verified on `com.unity.netcode 7.2.0`*). For rules that depend on commands:
+
+1. **Move them to `PredictedSimulationSystemGroup`.** This is the normal way. `PredictedFixedStepSimulationSystemGroup` inside it is for rules that need a fixed, possibly higher rate. Netcode runs Unity Physics there when a ghost prefab needs predicted physics.[^unity-netcode-physics]
+2. **Run the fixed-step group from the network tick**, if the rules run only on the server, and a vendor package is tied to the fixed-step group. Replace the `RateManager` of the group with your own one, and update the group once per network tick, with the time of that tick, from the last system in the prediction group. Run it **inside** each tick. If it runs once after all ticks of a frame, every rule sees only the input of the last tick, and slow frames cause visible corrections on the clients.
+
+---
+
+## 8. Best Practices & Guidelines
 
 * **Commands**:
   * *Prefer*: Components with intent only (direction, press, order), and validation in the simulation.
@@ -332,14 +541,18 @@ Entities move only when a tick runs. If the frame rate is higher than the tick r
 * **Simulation**:
   * *Prefer*: `SystemAPI.Time.DeltaTime` inside the group, and [seeded random generators](./random-in-ecs.md) stored in components.
   * *Avoid*: `UnityEngine.Time.deltaTime` or `UnityEngine.Random` in gameplay code.
+* **Netcode**:
+  * *Prefer*: `PredictedSimulationSystemGroup` and `IInputComponentData` from the start, if the game will have multiplayer.
+  * *Avoid*: Rules in the fixed-step group that read network input.
 * **Determinism**:
   * A fixed tick makes results independent of the frame rate. It does not make floating-point results identical on different hardware; see [Unity Platform & Burst Optimization](./unity-platform-optimization.md) for `FloatMode.Deterministic`.
 
 ---
 
-## 8. Cross-References
+## 9. Cross-References
 
 - Input Polling & Action Wrapper: [Unity Input System in DOTS](./unity-input-system.md)
+- Worlds, Tick Rate & Pause with Netcode: [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)
 - System Groups & Ordering: [High-Performance Systems with ISystem](./ecs-systems.md)
 - ECB Playback Points: [EntityCommandBuffer Best Practices & Parallel Writing](./ecb-best-practices.md)
 - Deterministic Random: [Working with Random in ECS](./random-in-ecs.md)
@@ -351,3 +564,7 @@ Entities move only when a tick runs. If the frame rate is higher than the tick r
 [^unity-entities-update-order]: Unity Entities 6.7 - System Groups & Update Order
 [^unity-entities-ecb-playback]: Unity Entities 6.7 - Automatic ECB Playback
 [^unity-physics-pipeline]: Unity Physics 6.7 - The Physics Simulation Pipeline
+[^unity-entities-transform-flags]: Unity Entities 6.7 - Transform Usage Flags
+[^unity-netcode-commands]: Netcode for Entities 7.2 - Command Stream
+[^unity-netcode-prediction]: Netcode for Entities 7.2 - Introduction to Prediction
+[^unity-netcode-physics]: Netcode for Entities 7.2 - Physics

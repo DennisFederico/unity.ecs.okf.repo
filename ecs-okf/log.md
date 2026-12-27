@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-27
+
+### Created Crowd Flow Fields with Agents Navigation
+- Added `ecs-okf/crowd-flow-fields.md`: solver iterations and density limits, breakable walls as path cost with a cost table, taking agents out of the crowd without structural changes, and a headless solver test.
+- Registered in `index.md`; linked from `ecs-testing.md`.
+
+### Updated Fixed Tick and Command-Driven Input
+- Status `draft` to `stable`: added the mapping to Netcode for Entities 7 (`PredictedSimulationSystemGroup`, `IInputComponentData`, `InputEvent`, `GhostInputSystemGroup`), and removed the warning that it was not confirmed.
+- Added that `FixedStepSimulationSystemGroup` keeps its own clock with Netcode, so that `Timestep` does not connect it to the network tick.
+- Added a smoothing example with `PostTransformMatrix`, and the trap that baking removes this component unless `TransformUsageFlags.NonUniformScale` is requested.
+
+### Updated Netcode Worlds & the Default HostWorld
+- Added what runs per tick and per frame, tick merging, game speed and pause, and that `ClientServerTickRate` must be changed, not created.
+- Added the default listen port 7979 in solo games, and competing `ICustomBootstrap` classes that behave differently in player builds.
+
+### Updated ECS Unit & PlayMode Smoke Testing
+- Added a time-bounded wait for a Netcode host world, tests with the real solver of a package, and section 5 on results that look correct but are not (recompile status, `Time.timeScale`, missing build defines).
+
+### Updated Unity Platform & Burst Optimization
+- Added that scripted and CLI builds do not get the scripting defines that packages add through the Build window.
+
+### Updated Third-Party Asset Intake for DOTS
+- Added the check for bootstraps in imported samples.
+
 ## 2026-12-24
 
 ### Created Netcode Worlds & the Default HostWorld

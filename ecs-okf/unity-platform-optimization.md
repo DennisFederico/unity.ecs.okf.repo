@@ -1,9 +1,11 @@
 ---
-description: Native Burst optimization, SIMD auto-vectorization, FloatMode selection, AOT settings, ProfilerMarker instrumentation, and mobile/console deployment tuning in Unity 6.7 LTS / Entities 6.7.
+description: Native Burst optimization, SIMD auto-vectorization, FloatMode selection, AOT settings, ProfilerMarker instrumentation, mobile/console deployment tuning, and scripting defines in scripted builds in Unity 6.7 LTS / Entities 6.7.
 generated:
   at: 2026-09-08T00:15:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-27T18:00:00Z
+    by: curator/claude
   - at: 2026-12-23T12:00:00Z
     by: curator/claude
 sources:
@@ -25,6 +27,15 @@ sources:
   - id: unity-burst-aot
     resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/building-aot-settings.html
     title: Unity 6.7 Manual - Burst AOT Settings
+  - id: unity-extra-scripting-defines
+    resource: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/BuildPlayerOptions-extraScriptingDefines.html
+    title: Unity 6.7 Scripting API - BuildPlayerOptions.extraScriptingDefines
+  - id: unity-build-window-options
+    resource: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/BuildPlayerWindow.RegisterGetBuildPlayerOptionsHandler.html
+    title: Unity 6.7 Scripting API - BuildPlayerWindow.RegisterGetBuildPlayerOptionsHandler
+  - id: unity-pipeline-build
+    resource: https://docs.unity3d.com/Packages/com.unity.pipeline@1.2/manual/commands/build-and-compilation.html
+    title: Unity Pipeline 1.2 - Building
 status: stable
 tags:
   - dots
@@ -170,6 +181,16 @@ public partial struct CombatResolutionSystem : ISystem
 * **Optimize For**: The default is `Balanced`. Select `Performance` for release builds if the longer compile time is acceptable.[^unity-burst-aot]
 * **Multi-Threaded Rendering**: Ensure the Scriptable Render Pipeline (URP) has **SRP Batcher** enabled to batch entity draw calls across the GPU.
 
+### Scripted Builds Miss Package Defines
+Packages can add scripting defines to a build. Entities collects them (for example `NETCODE_DEBUG` for a development build, `UNITY_CLIENT` or `UNITY_SERVER`, and the additional defines from the Netcode project settings) in a handler of the **Build window**.[^unity-build-window-options] A build that does not go through this window does not get them, and reports no error (*Verified on `com.unity.entities 6.7.0`, `com.unity.netcode 7.2.0`, and `com.unity.pipeline 1.2.0`*). This applies to `unity command build run` and to your own call of `BuildPipeline.BuildPlayer`.
+
+Name the defines yourself:
+
+* **Own build script**: set `BuildPlayerOptions.extraScriptingDefines`.[^unity-extra-scripting-defines] They apply only to the player.
+* **Unity CLI**: add the defines to a Build Profile (`unity command build set_profile` with `--scripting-defines`), and build with `unity command build run --profile-name <Name> --output-path <Path> --confirm true`.[^unity-pipeline-build] This activates the profile, so its defines also apply to the Editor and cause a script recompile.
+
+If code depends on such a define, log at startup whether it is active, and check the log of the finished build.
+
 ---
 
 ## 6. Best Practices & Guidelines
@@ -203,3 +224,6 @@ public partial struct CombatResolutionSystem : ISystem
 [^unity-burst-synchronous]: Unity 6.7 Manual - Burst Compilation in Play Mode
 [^unity-burst-inspector]: Unity 6.7 Manual - Burst Inspector Window
 [^unity-burst-aot]: Unity 6.7 Manual - Burst AOT Settings
+[^unity-extra-scripting-defines]: Unity 6.7 Scripting API - BuildPlayerOptions.extraScriptingDefines
+[^unity-build-window-options]: Unity 6.7 Scripting API - BuildPlayerWindow.RegisterGetBuildPlayerOptionsHandler
+[^unity-pipeline-build]: Unity Pipeline 1.2 - Building

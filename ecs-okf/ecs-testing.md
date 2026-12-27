@@ -1,9 +1,11 @@
 ---
-description: Playbook for headless EditMode ECS unit testing and deterministic PlayMode scene-boot smoke testing in Unity 6.7 LTS / Entities 6.7 using NUnit, isolated Worlds, manual ECB playback, and Unity CLI test execution.
+description: Playbook for headless EditMode ECS unit testing and deterministic PlayMode scene-boot smoke testing in Unity 6.7 LTS / Entities 6.7 using NUnit, isolated Worlds, manual ECB playback, waiting for a Netcode host, and Unity CLI test execution and compile checks.
 generated:
   at: 2026-12-03T12:10:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-27T18:00:00Z
+    by: curator/claude
   - at: 2026-12-23T12:00:00Z
     by: curator/claude
   - at: 2026-12-03T12:55:00Z
@@ -24,6 +26,12 @@ sources:
   - id: unity-pipeline-tests
     resource: https://docs.unity3d.com/Packages/com.unity.pipeline@1.2/manual/commands/build-and-compilation.html
     title: Unity Pipeline 1.2 - Compiling and Running Tests
+  - id: unity-netcode-single-world-host
+    resource: https://docs.unity3d.com/Packages/com.unity.netcode@7.2/manual/single-world-host-mode.html
+    title: Netcode for Entities 7.2 - Single-World Host Mode
+  - id: unity-time-scale
+    resource: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/Time-timeScale.html
+    title: Unity 6.7 Scripting API - Time.timeScale
 status: stable
 tags:
   - dots
@@ -122,6 +130,7 @@ namespace MyGame.Tests.EditMode
 4. **EditMode `world.Dispose()` & Managed `OnDestroy()`:** Disposing an EditMode `World` invokes `SystemBase.OnDestroy()` outside Play Mode. Any managed companion or VFX bridge pool tested in EditMode must call `UnityEngine.Object.DestroyImmediate` when `!Application.isPlaying` (see [Hybrid ECS & Companion GameObjects](./hybrid-ecs.md)).
 5. **Include Disabled Sentinels:** Whenever a system queries `IEnableableComponent` / `EnabledRefRW<T>` (see [Enableable Components](./enableable-components.md)), include a disabled sentinel entity with non-zero velocity/position to prove disabled pool entries are never mutated.
 6. **Red → Green Discipline:** Confirm every new test fails once against a stub or missing behavior before implementing the fix, preventing tautological assertions that pass regardless of behavior.
+7. **Use the Real Solver of a Package, Not a Mock:** Many packages keep their algorithm in plain native structures that need no `World`. Create the structure on a small grid, run it, and assert the behavior that your game depends on. Such a test also shows after a package update whether your assumptions still hold. [Crowd Flow Fields with Agents Navigation](./crowd-flow-fields.md) has a complete example. If a system of the package needs a `World`, create one with only that system and its ECB systems (rule 1).
 
 ---
 
@@ -199,6 +208,54 @@ namespace MyGame.Tests.PlayMode
 * **Use `WaitUntil` / Time-Bounded Loops, Never Fixed Frame Counts:** Editor frame rates vary drastically between focused, unfocused, and headless runs. Fixed `for (int i = 0; i < 15; i++) yield return null;` loops cause flaky displacement/cooldown failures. Always wait on a condition with an explicit timeout (`Time.realtimeSinceStartup`).
 * **Exclude Baked `Prefab` Entities:** `EntityManager.GetAllEntities()` includes baked `Unity.Entities.Prefab` source entities (inflating pool counts). Every `EntityQuery` already excludes `Prefab` and `Disabled` entities by default (`IncludePrefab` and `IncludeDisabledEntities` are opt-ins); add `EntityQueryOptions.IgnoreComponentEnabledState` specifically when you also want to count parked entities whose enableable component is disabled — or explicitly guard `!em.HasComponent<Prefab>(e)` when iterating `GetAllEntities()` (see [Entity Spawning & Prefabs](./entity-spawning.md)).[^unity-entities-prefabs]
 * **Isolate Hardware Input Bridges:** In any scripted PlayMode test that injects synthetic input singletons, disable your managed `SystemBase` input bridge (`world.GetExistingSystemManaged<PlayerInputBridgeSystem>().Enabled = false;`) so hardware mouse/keyboard state does not overwrite test data, and **restore it unconditionally in `[TearDown]`**.
+* **Reset `Time.timeScale` in `[TearDown]`:** A changed value stays for the next test of the same run.
+
+### Waiting for a Netcode Host World
+With Netcode for Entities, the default world of a hosting game is a `HostWorld`.[^unity-netcode-single-world-host] It exists before the first network tick has run, so wait for a valid tick too:
+
+```csharp
+using System.Collections;
+using NUnit.Framework;
+using Unity.Entities;
+using Unity.Netcode;
+using Unity.Netcode.NetcodeTime; // NetworkTime
+using UnityEngine;
+using UnityEngine.TestTools;
+
+public class HostBootTests
+{
+    [UnityTest]
+    public IEnumerator Host_StartsAndTicks()
+    {
+        yield return WaitForHost(10f);
+
+        World host = ClientServerBootstrap.ServerWorld;
+        Assert.IsTrue(host.IsClient(), "The host world must also have the client role.");
+    }
+
+    private static IEnumerator WaitForHost(float seconds)
+    {
+        float deadline = Time.realtimeSinceStartup + seconds;
+        while (Time.realtimeSinceStartup < deadline)
+        {
+            World world = ClientServerBootstrap.ServerWorld;
+            if (world != null && world.IsCreated && world.IsHost())
+            {
+                using var query = world.EntityManager.CreateEntityQuery(
+                    ComponentType.ReadOnly<NetworkTime>());
+                if (query.TryGetSingleton<NetworkTime>(out var time) && time.ServerTick.IsValid)
+                {
+                    yield break;
+                }
+            }
+            yield return null;
+        }
+        Assert.Fail($"No host world with a running network tick after {seconds} s.");
+    }
+}
+```
+
+*Verified on `com.unity.netcode 7.2.0`.* Reference the assembly `Unity.NetCode` (old spelling) in the test `.asmdef`. The wait does not include your own content: also wait for your SubScene entities, as in the smoke test above. In binary-worlds mode `IsHost()` is `false`; check `ServerWorld` and `ClientWorld` separately. See [Netcode Worlds & the Default HostWorld](./netcode-worlds.md).
 
 ---
 
@@ -227,7 +284,41 @@ The two commands report failures with **different exit codes**:
 
 ---
 
-## 5. Cross-References
+## 5. Results That Look Correct but Are Not
+
+### A recompile that reports success with old errors
+A recompile request with no changed scripts has nothing to compile. Errors from an earlier compile are then still there, but some commands report success:
+
+* `unity command script recompile` returns `failed` and exits with `6` in this case.[^unity-pipeline-tests]
+* `unity command script recompile_status` always exits with `0`.[^unity-pipeline-tests] Read the status in its output, not the exit code.
+* For the top-level `unity recompile`, a success with an empty error list was reported in this case on Unity CLI 1.4.0. Run it with `--format json` and check `compilationFailed` in `data`, not only the exit code.
+
+Before you trust a test run or a build, make sure that `unity command console status` reports `groundTruth.compilationFailed` as `false`.
+
+### `Time.timeScale` saved into the project
+`Time.timeScale` multiplies the speed of the whole game.[^unity-time-scale] A change in **Edit Mode** goes into `ProjectSettings/TimeManager.asset` with the next save, and every later build starts at that speed (*Verified on Unity 6000.7.1f1*). This happens easily: a script that runs just before Play Mode has started, or just after it has stopped, changes the value in Edit Mode.
+
+A change in Play Mode was undone on exit in tests with and without Domain Reload, but a case in which it stayed was also reported. Do not rely on it:
+
+1. Check `Application.isPlaying` before you change the value.
+2. Set the value back to `1f` in the same script, also after Play Mode has stopped.
+3. Stop the build if the value is wrong:
+
+```csharp
+// In your build script, before BuildPipeline.BuildPlayer
+if (UnityEngine.Time.timeScale != 1f)
+{
+    throw new System.InvalidOperationException(
+        $"Time.timeScale is {UnityEngine.Time.timeScale}. Set it to 1 before you build.");
+}
+```
+
+### A build without the package defines
+Builds from the CLI or a script can miss defines that the Build window adds; see [Unity Platform & Burst Optimization](./unity-platform-optimization.md). A test of a player build must log which configuration it runs.
+
+---
+
+## 6. Cross-References
 
 - Entity Pooling Lifecycle: [Zero-Structural-Change Entity Pooling](./entity-pooling.md)
 - Enableable Query Testing: [Enableable Components](./enableable-components.md)
@@ -236,6 +327,8 @@ The two commands report failures with **different exit codes**:
 - Managed Bridge Cleanup in EditMode: [Hybrid ECS & Companion GameObjects](./hybrid-ecs.md)
 - Open-Editor CLI Test Execution: [Agentic Scene Assembly](./agentic-scene-assembly.md)
 - Fixed-Step Systems: [Fixed Tick and Command-Driven Input](./ecs-fixed-step-and-commands.md)
+- Host Worlds, Tick Rate & Bootstraps: [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)
+- Solver Test Example: [Crowd Flow Fields with Agents Navigation](./crowd-flow-fields.md)
 - Play Mode Baking Checks: [Agentic ECS Scene Assembly](./agentic-ecs-scene-assembly.md)
 
 [^unity-test-framework]: Unity Test Framework - Manual & Assembly Setup
@@ -243,3 +336,5 @@ The two commands report failures with **different exit codes**:
 [^unity-entities-time]: Unity Entities 6.7 - System Time & TimeData
 [^unity-entities-prefabs]: Unity Entities 6.7 - Baking Prefabs
 [^unity-pipeline-tests]: Unity Pipeline 1.2 - Compiling and Running Tests
+[^unity-netcode-single-world-host]: Netcode for Entities 7.2 - Single-World Host Mode
+[^unity-time-scale]: Unity 6.7 Scripting API - Time.timeScale

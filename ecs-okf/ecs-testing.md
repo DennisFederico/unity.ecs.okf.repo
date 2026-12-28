@@ -1,9 +1,11 @@
 ---
-description: Playbook for headless EditMode ECS unit testing and deterministic PlayMode scene-boot smoke testing in Unity 6.7 LTS / Entities 6.7 using NUnit, isolated Worlds, manual ECB playback, waiting for a Netcode host, and Unity CLI test execution and compile checks.
+description: Playbook for headless EditMode ECS unit testing and deterministic PlayMode scene-boot smoke testing in Unity 6.7 LTS / Entities 6.7 using NUnit, isolated Worlds, manual ECB playback, waiting for a Netcode host, Unity CLI test execution, and checks for compile state, Burst, and player builds.
 generated:
   at: 2026-12-03T12:10:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-28T17:00:00Z
+    by: curator/claude
   - at: 2026-12-27T18:00:00Z
     by: curator/claude
   - at: 2026-12-23T12:00:00Z
@@ -32,6 +34,21 @@ sources:
   - id: unity-time-scale
     resource: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/Time-timeScale.html
     title: Unity 6.7 Scripting API - Time.timeScale
+  - id: unity-burst-menu
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/editor-burst-menu.html
+    title: Unity 6.7 Manual - Burst Menu
+  - id: unity-editor-prefs
+    resource: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/EditorPrefs.html
+    title: Unity 6.7 Scripting API - EditorPrefs
+  - id: unity-burst-synchronous
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/compilation-synchronous.html
+    title: Unity 6.7 Manual - Burst Compilation in Play Mode
+  - id: unity-burst-discard
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/compilation-burstdiscard.html
+    title: Unity 6.7 Manual - Excluding Code from Burst Compilation
+  - id: unity-burst-start
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/getting-started.html
+    title: Unity 6.7 Manual - Get Started with Burst
 status: stable
 tags:
   - dots
@@ -313,6 +330,60 @@ if (UnityEngine.Time.timeScale != 1f)
 }
 ```
 
+### Burst code that was tested without Burst
+Player builds compile Burst code ahead of time. The Editor can run the same code as plain C#, for two reasons:
+
+* **Burst is off.** `Jobs > Burst > Enable Compilation` controls only the Editor.[^unity-burst-menu] Unity stores it in the `EditorPrefs`, so it applies to all projects of the same user, not only to the open one.[^unity-editor-prefs]
+* **Burst is not ready.** By default, code runs as managed code until its Burst version is compiled.[^unity-burst-synchronous] A short test can finish before that.
+
+Code can behave differently in the two modes, so all tests can pass while the build is wrong. One example is `==` between two spans; see [Unity Platform & Burst Optimization](./unity-platform-optimization.md). Add one test that fails when Burst is off:[^unity-burst-discard]
+
+```csharp
+using NUnit.Framework;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+
+public class BurstCheck
+{
+    [BurstCompile(CompileSynchronously = true)]
+    struct ProbeJob : IJob
+    {
+        public NativeReference<bool> RanInBurst;
+
+        public void Execute()
+        {
+            bool inBurst = true;
+            SetFalseWhenManaged(ref inBurst);
+            RanInBurst.Value = inBurst;
+        }
+
+        // Burst removes this call, so the value stays true
+        [BurstDiscard]
+        static void SetFalseWhenManaged(ref bool value) => value = false;
+    }
+
+    [Test]
+    public void BurstIsOn()
+    {
+        using var ranInBurst = new NativeReference<bool>(Allocator.TempJob);
+        new ProbeJob { RanInBurst = ranInBurst }.Schedule().Complete();
+        Assert.IsTrue(ranInBurst.Value, "Tests run without Burst. Turn on Jobs > Burst > Enable Compilation.");
+    }
+}
+```
+
+This test proves only that Burst is on. To make sure that **your** code also runs in Burst, it must be compiled synchronously. Choose one way:
+
+* **One job or system**: `[BurstCompile(CompileSynchronously = true)]`. This changes no user setting.
+* **A batch run**: pass `--burst-force-sync-compilation` to the Editor.[^unity-burst-start] With the Unity CLI, Editor options come after `--`: `unity test . --mode EditMode -- --burst-force-sync-compilation`. This changes no user setting.
+* **An open Editor**: `Jobs > Burst > Synchronous Compilation`, or `BurstCompiler.Options.EnableBurstCompileSynchronously` from a script. This is a user preference for all projects. Change it only from a script outside the test that also restores the old value after a failure or a timeout; a variable inside a PlayMode test is lost at the domain reload.
+
+None of these turns Burst on, so keep the test above. They also do not find a missing `[BurstCompile]`: to prove that one job or system ran in Burst, put the same `[BurstDiscard]` probe into it.
+
+### A build without errors that shows nothing
+A wrong pose or an invalid transform (`NaN`) can make a character disappear without an error in any log. Error counts do not find this, and most logic tests do not either. Test calculated transforms with `math.all(math.isfinite(...))`. After a change to rendering, animation, or Burst code, take a screenshot of the **player build** and look at it.
+
 ### A build without the package defines
 Builds from the CLI or a script can miss defines that the Build window adds; see [Unity Platform & Burst Optimization](./unity-platform-optimization.md). A test of a player build must log which configuration it runs.
 
@@ -329,6 +400,7 @@ Builds from the CLI or a script can miss defines that the Build window adds; see
 - Fixed-Step Systems: [Fixed Tick and Command-Driven Input](./ecs-fixed-step-and-commands.md)
 - Host Worlds, Tick Rate & Bootstraps: [Netcode Worlds & the Default HostWorld](./netcode-worlds.md)
 - Solver Test Example: [Crowd Flow Fields with Agents Navigation](./crowd-flow-fields.md)
+- Burst Settings & Player Builds: [Unity Platform & Burst Optimization](./unity-platform-optimization.md)
 - Play Mode Baking Checks: [Agentic ECS Scene Assembly](./agentic-ecs-scene-assembly.md)
 
 [^unity-test-framework]: Unity Test Framework - Manual & Assembly Setup
@@ -338,3 +410,8 @@ Builds from the CLI or a script can miss defines that the Build window adds; see
 [^unity-pipeline-tests]: Unity Pipeline 1.2 - Compiling and Running Tests
 [^unity-netcode-single-world-host]: Netcode for Entities 7.2 - Single-World Host Mode
 [^unity-time-scale]: Unity 6.7 Scripting API - Time.timeScale
+[^unity-burst-menu]: Unity 6.7 Manual - Burst Menu
+[^unity-editor-prefs]: Unity 6.7 Scripting API - EditorPrefs
+[^unity-burst-synchronous]: Unity 6.7 Manual - Burst Compilation in Play Mode
+[^unity-burst-discard]: Unity 6.7 Manual - Excluding Code from Burst Compilation
+[^unity-burst-start]: Unity 6.7 Manual - Get Started with Burst

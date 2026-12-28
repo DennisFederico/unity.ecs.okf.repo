@@ -420,7 +420,7 @@ This example is for entities without a parent and with a scale of 1, and it does
   ```csharp
   var entity = GetEntity(TransformUsageFlags.Dynamic | TransformUsageFlags.NonUniformScale);
   ```
-* **Animation packages can write the same component.** Then add `[UpdateAfter(...)]` with the group of the package, so that your value is written last.
+* **Animation packages can write the same component.** Then add `[UpdateAfter(...)]` with the group of the package; see [Choosing an ECS Animation Package](./ecs-animation-packages.md).
 * **With Netcode, use the network clock.** The tick and the frame clock drift apart. In a `HostWorld`, use `NetworkTime.InterpolationTickFraction` (`using Unity.Netcode.NetcodeTime;`) as `alpha`, not `ElapsedTime`.
 
 ---

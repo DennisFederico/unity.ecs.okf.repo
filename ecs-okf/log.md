@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-28
+
+### Created Choosing an ECS Animation Package
+- Added `ecs-okf/ecs-animation-packages.md`: choice by feature, measured frame times for three packages, version-specific defects, and rigs on ghosts compared with separate visual entities.
+- Includes the results for Rukhanka 2.11.0: what it fixes, the hips defect of humanoids with a masked layer, and use without `RUKHANKA_WITH_NETCODE`.
+- Registered in `index.md`; linked from `crowd-flow-fields.md`, `ecs-fixed-step-and-commands.md`, `netcode-worlds.md`, and `third-party-asset-intake.md`.
+
+### Updated ECS Unit & PlayMode Smoke Testing
+- Added a test that fails when Burst is off, how to make the tested code run in Burst, and the check of a player build by screenshot.
+
+### Updated Unity Platform & Burst Optimization
+- Added that `==` between spans gives a wrong result in Burst 2.0.0, with replacements.
+
+### Updated Third-Party Asset Intake for DOTS
+- Added how to treat `AGENTS.md`, `CLAUDE.md`, and skill files in imported packages.
+
+### Updated Netcode Worlds & the Default HostWorld
+- Added that Rukhanka 2.11.0 fixes its culling in host worlds.
+
 ## 2026-12-27
 
 ### Created Crowd Flow Fields with Agents Navigation

@@ -4,6 +4,8 @@ generated:
   at: 2026-12-24T16:31:40Z
   by: curator/claude
 verified:
+  - at: 2026-12-28T17:00:00Z
+    by: curator/claude
   - at: 2026-12-27T18:00:00Z
     by: curator/claude
 sources:
@@ -31,6 +33,9 @@ sources:
   - id: unity-entities-disable-bootstrap
     resource: https://docs.unity3d.com/Packages/com.unity.entities@6.7/api/Unity.Entities.DisableBootstrapOverridesAttribute.html
     title: Unity Entities 6.7 API - DisableBootstrapOverridesAttribute
+  - id: rukhanka-changelog
+    resource: https://docs.rukhanka.com/changelog
+    title: Rukhanka Animation - Changelog
 status: stable
 tags:
   - dots
@@ -103,7 +108,7 @@ Vendor packages written for separate server and client worlds often contain the 
 * **One feature is missing in the `HostWorld`**, for example culling or visual effects. A vendor system disabled itself because `IsServer()` is `true`.
 * **Nothing from the package runs in a plain local world.** With Netcode installed, the package registers its systems only in worlds with a server or client role.
 
-*Verified on `com.rukhanka.animation 2.10.0`*, which shows both.
+*Verified on `com.rukhanka.animation 2.10.0`*, which shows both. Version 2.11.0 fixes its culling in host worlds.[^rukhanka-changelog] With `RUKHANKA_WITH_NETCODE` defined, it still runs nothing in a plain local world (*from the source of 2.11.0*).
 
 **Diagnose** in Play Mode: list the systems of the running world with their `Enabled` state (Entities Systems window), and search the package source for `IsServer(`, `IsClient(`, and `WorldFlags`.
 
@@ -252,6 +257,7 @@ Then check a **player build**, not only Play Mode: log a line in `Initialize`, a
 - Vendor Package Checks: [Third-Party Asset Intake for DOTS](./third-party-asset-intake.md)
 - Ticks, Commands & Smooth Rendering: [Fixed Tick and Command-Driven Input](./ecs-fixed-step-and-commands.md)
 - Waiting for a Host in Tests: [ECS Unit & PlayMode Smoke Testing](./ecs-testing.md)
+- Animated Ghosts: [Choosing an ECS Animation Package](./ecs-animation-packages.md)
 - System Lifecycle & Groups: [High-Performance Systems with ISystem](./ecs-systems.md)
 - HUD Data for the Local Player: [UI Performance & DOTS Data Streaming](./unity-ui-performance.md)
 - Singleton Rules: [Singleton Components](./singletons.md)
@@ -265,3 +271,4 @@ Then check a **player build**, not only Play Mode: log a line in `Initialize`, a
 [^unity-netcode-tick-rate-api]: Netcode for Entities 7.2 API - ClientServerTickRate
 [^unity-entities-custom-bootstrap]: Unity Entities 6.7 API - ICustomBootstrap
 [^unity-entities-disable-bootstrap]: Unity Entities 6.7 API - DisableBootstrapOverridesAttribute
+[^rukhanka-changelog]: Rukhanka Animation - Changelog

@@ -255,6 +255,7 @@ public class CrowdWallCostTests
 - Solver Tests & Isolated Worlds: [ECS Unit & PlayMode Smoke Testing](./ecs-testing.md)
 - Toggling State Without Structural Changes: [Enableable Components](./enableable-components.md)
 - Reusing Agents: [Zero-Structural-Change Entity Pooling](./entity-pooling.md)
+- Animating the Horde: [Choosing an ECS Animation Package](./ecs-animation-packages.md)
 - Checks Before Using a Vendor Package: [Third-Party Asset Intake for DOTS](./third-party-asset-intake.md)
 
 [^crowds-group]: Agents Navigation - Crowd Group

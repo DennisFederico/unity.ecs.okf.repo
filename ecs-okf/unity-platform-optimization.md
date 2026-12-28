@@ -4,6 +4,8 @@ generated:
   at: 2026-09-08T00:15:00Z
   by: curator/antigravity
 verified:
+  - at: 2026-12-28T17:00:00Z
+    by: curator/claude
   - at: 2026-12-27T18:00:00Z
     by: curator/claude
   - at: 2026-12-23T12:00:00Z
@@ -21,6 +23,9 @@ sources:
   - id: unity-burst-synchronous
     resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/compilation-synchronous.html
     title: Unity 6.7 Manual - Burst Compilation in Play Mode
+  - id: unity-burst-types
+    resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/csharp-type-support.html
+    title: Unity 6.7 Manual - Burst C# Type Support
   - id: unity-burst-inspector
     resource: https://docs.unity3d.com/6000.7/Documentation/Manual/burst/editor-burst-inspector.html
     title: Unity 6.7 Manual - Burst Inspector Window
@@ -100,6 +105,17 @@ public partial struct IntegrateVelocityJob : IJobEntity
 
 ### `CompileSynchronously` Is an Editor Setting
 Burst compiles Player builds ahead of time (AOT), so `CompileSynchronously` changes nothing in a build. In Play mode, the default is asynchronous: code runs as managed code until its Burst version is ready. `CompileSynchronously = true` makes the frame wait for the compiler, which can cause hitches. Unity recommends it only for a long job that runs once, for profiling (discard the first call), and for debugging the difference between managed and Burst code.[^unity-burst-synchronous]
+
+### Do Not Compare Spans with `==` in Burst Code
+Burst supports `Span<T>` and `ReadOnlySpan<T>`.[^unity-burst-types] In C#, `==` between two spans is `true` if both have the same length and point to the same memory; it does not compare the content. But on Burst 2.0.0, `==` between two spans always gave `true`, and `!=` always gave `false`, also for different memory and different lengths. The same code without Burst gave the correct result, and there was no error or warning (*Verified on Unity 6000.7.1f1, in jobs in the Editor and in a Windows player build*).
+
+| You want to know | Use in Burst code |
+| :--- | :--- |
+| Do both spans have the same content? | `a.SequenceEqual(b)` (`using System;`). `T` must implement `IEquatable<T>`; for other structs, compare in a loop |
+| Do both spans point to the same memory? | Compare `Length`. If it is not 0, also compare the pointers from `fixed` (needs `unsafe`) |
+| Did my own code choose a second buffer? | A `bool` that you set at that place |
+
+*The first two were verified on the same version.* [ECS Unit & PlayMode Smoke Testing](./ecs-testing.md) shows how to make sure that your tests run Burst code.
 
 ---
 
@@ -222,6 +238,7 @@ If code depends on such a define, log at startup whether it is active, and check
 [^unity-burst-float-mode]: Unity 6.7 Manual - Burst Floating-Point Precision & Determinism
 [^unity-entities-profiling]: Unity Entities 6.7 - Profiling Overview
 [^unity-burst-synchronous]: Unity 6.7 Manual - Burst Compilation in Play Mode
+[^unity-burst-types]: Unity 6.7 Manual - Burst C# Type Support
 [^unity-burst-inspector]: Unity 6.7 Manual - Burst Inspector Window
 [^unity-burst-aot]: Unity 6.7 Manual - Burst AOT Settings
 [^unity-extra-scripting-defines]: Unity 6.7 Scripting API - BuildPlayerOptions.extraScriptingDefines
